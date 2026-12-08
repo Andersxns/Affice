@@ -57,6 +57,10 @@ impl Color {
             format!("#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a)
         }
     }
+    /// `#rrggbb` ignoring alpha, as CSS and ODF want it.
+    pub fn css(&self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
+    }
     /// `RRGGBB` without '#', upper case, as OOXML wants it.
     pub fn hex6(&self) -> String {
         format!("{:02X}{:02X}{:02X}", self.r, self.g, self.b)

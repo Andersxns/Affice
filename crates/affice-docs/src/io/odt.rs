@@ -508,10 +508,10 @@ fn text_props_xml(f: &CharFmt) -> String {
         s.push_str(if f.script > 0 { " style:text-position=\"super 58%\"" } else { " style:text-position=\"sub 58%\"" });
     }
     if let Some(c) = f.color {
-        s.push_str(&format!(" fo:color=\"{}\"", c.hex6()));
+        s.push_str(&format!(" fo:color=\"{}\"", c.css()));
     }
     if let Some(c) = f.highlight {
-        s.push_str(&format!(" fo:background-color=\"{}\"", c.hex6()));
+        s.push_str(&format!(" fo:background-color=\"{}\"", c.css()));
     }
     if let Some(sz) = f.size {
         s.push_str(&format!(" fo:font-size=\"{sz}pt\""));
@@ -576,7 +576,7 @@ impl W {
             props.push_str(&format!(" fo:line-height=\"{}%\"", (v * 100.0).round()));
         }
         if let Some(c) = p.shading {
-            props.push_str(&format!(" fo:background-color=\"{}\"", c.hex6()));
+            props.push_str(&format!(" fo:background-color=\"{}\"", c.css()));
         }
         if p.page_break_before {
             props.push_str(" fo:break-before=\"page\"");
@@ -682,7 +682,7 @@ fn named_styles(set: StyleSet) -> String {
         if ps == ParaStyle::Quote {
             pp.push_str(" fo:margin-left=\"36pt\" fo:margin-right=\"36pt\"");
         }
-        let mut tp = format!(" style:font-name=\"{0}\" fo:font-family=\"{0}\" fo:font-size=\"{1}pt\" fo:color=\"{2}\"", escape(&d.font), d.size, d.color.hex6());
+        let mut tp = format!(" style:font-name=\"{0}\" fo:font-family=\"{0}\" fo:font-size=\"{1}pt\" fo:color=\"{2}\"", escape(&d.font), d.size, d.color.css());
         if d.bold {
             tp.push_str(" fo:font-weight=\"bold\"");
         }
@@ -779,7 +779,7 @@ pub fn write(doc: &Document) -> Result<Vec<u8>> {
                         }
                         let cs = format!("{tname}.R{ri}C{ci}");
                         let border = if t.borders { " fo:border=\"0.5pt solid #999999\"" } else { "" };
-                        let fill = c.fill.map(|f| format!(" fo:background-color=\"{}\"", f.hex6())).unwrap_or_default();
+                        let fill = c.fill.map(|f| format!(" fo:background-color=\"{}\"", f.css())).unwrap_or_default();
                         w.auto.push_str(&format!("<style:style style:name=\"{cs}\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"3pt\"{border}{fill}/></style:style>"));
                         let mut attrs = format!(" table:style-name=\"{cs}\" office:value-type=\"string\"");
                         if c.colspan > 1 {
@@ -848,7 +848,7 @@ pub fn write(doc: &Document) -> Result<Vec<u8>> {
     );
     let (pw, ph) = st.page.dims_pt();
     let m = st.page.margins;
-    let bg = st.page_color.map(|c| format!(" fo:background-color=\"{}\"", c.hex6())).unwrap_or_default();
+    let bg = st.page_color.map(|c| format!(" fo:background-color=\"{}\"", c.css())).unwrap_or_default();
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles {NS}><office:font-face-decls>{fonts}</office:font-face-decls><office:styles>{}<style:style style:name=\"Header\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position=\"{}pt\" style:type=\"center\"/><style:tab-stop style:position=\"{}pt\" style:type=\"right\"/></style:tab-stops></style:paragraph-properties><style:text-properties fo:color=\"#595959\"/></style:style><style:style style:name=\"Horizontal_20_Line\" style:display-name=\"Horizontal Line\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-bottom=\"6pt\" fo:border-bottom=\"0.75pt solid #a6a6a6\" fo:padding=\"0pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"PL1\"><style:page-layout-properties fo:page-width=\"{}pt\" fo:page-height=\"{}pt\" style:print-orientation=\"{}\" fo:margin-top=\"{}in\" fo:margin-right=\"{}in\" fo:margin-bottom=\"{}in\" fo:margin-left=\"{}in\"{bg}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"PL1\">{header}{footer}</style:master-page></office:master-styles></office:document-styles>",
         named_styles(st.style_set),
