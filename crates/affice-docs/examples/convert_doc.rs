@@ -1,4 +1,4 @@
-//! `cargo run -p affice-docs --example convert -- in.docx out.odt` — converts between document formats.
+//! `cargo run -p affice-docs --example convert_doc -- in.docx out.odt` — converts between document formats.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (input, output) = (&args[1], &args[2]);

@@ -791,6 +791,8 @@ impl eframe::App for AfficeApp {
         let active = self.active;
         if !matches!(self.tabs[active], Tab::Start) {
             egui::TopBottomPanel::top("toolbar").exact_height(32.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(ctx, |ui| {
+                // toolbar buttons and menus stay flat until hovered
+                ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
                 match &mut self.tabs[active] {
                     Tab::Doc(t) => t.toolbar(ui),
                     Tab::Sheet(t) => t.toolbar(ui),

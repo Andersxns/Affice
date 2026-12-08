@@ -1,4 +1,4 @@
-//! `cargo run -p affice-slides --example convert -- in.pptx out.pptx` — converts between presentation formats.
+//! `cargo run -p affice-slides --example convert_slides -- in.pptx out.pptx` — converts between presentation formats.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let ext = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();

@@ -1,6 +1,6 @@
 //! Spreadsheet view: the virtualised grid, formula bar, sheet tabs, toolbar, menus and dialogs.
 
-use super::{adjust_decimals, AxisSizes, Dialog, EditFrom, SheetTab, MAX_COLS, MAX_ROWS};
+use super::{AxisSizes, Dialog, EditFrom, SheetTab, MAX_COLS, MAX_ROWS};
 use crate::charts;
 use crate::doc::view::{dialog_buttons, modal};
 use crate::theme::{c32, family, pal, stroke, FONT_CHOICES};
@@ -2194,8 +2194,4 @@ fn dashed_rect(p: &egui::Painter, r: Rect, c: Color32, t: f32) {
             d += dash * 2.0;
         }
     }
-}
-
-pub fn _adj(code: &str) -> String {
-    adjust_decimals(code, 0)
 }

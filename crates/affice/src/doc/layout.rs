@@ -109,10 +109,8 @@ pub struct DocLayout {
     pub page_h: f32,
     pub pages: usize,
     pub paras: Vec<ParaBox>,
-    pub refs: Vec<PRef>,
     pub decos: Vec<Deco>,
     pub images: Vec<(usize, Rect)>,
-    pub tables: Vec<(usize, Rect)>,
     pub k: f32,
 }
 
@@ -299,7 +297,6 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
     let index_of = |r: PRef| refs.iter().position(|x| *x == r);
     let mut decos = Vec::new();
     let mut images = Vec::new();
-    let mut tables = Vec::new();
     let mut page = 0usize;
     let ctop = |pg: usize| pg as f32 * (page_h + GAP) + margin_top;
     let cbottom = |pg: usize| ctop(pg) + content_h;
@@ -372,7 +369,6 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
                 let pad_y = 3.0 * k;
                 let border = crate::theme::stroke(1.0, if t.borders { Color32::from_gray(140) } else { Color32::from_gray(225) });
                 y += 4.0 * k;
-                let t_top = y;
                 let t_page = page;
                 for (ri, row) in t.rows.iter().enumerate() {
                     // lay cells out off-page first to know the row height
@@ -429,7 +425,6 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
                     y += row_h;
                 }
                 if t_page == page {
-                    tables.push((bi, Rect::from_min_max(pos2(margin_left, t_top), pos2(xs[cols], y))));
                 }
                 y += 8.0 * k;
             }
@@ -484,7 +479,7 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
             })
         })
         .collect();
-    DocLayout { page_w, page_h, pages, paras, refs, decos, images, tables, k }
+    DocLayout { page_w, page_h, pages, paras, decos, images, k }
 }
 
 /// Row index, first char index of that row, for a char offset.
@@ -514,10 +509,6 @@ pub fn galley_caret(g: &Galley, ch: usize) -> Rect {
 }
 
 impl DocLayout {
-    pub fn index(&self, r: PRef) -> Option<usize> {
-        self.refs.iter().position(|x| *x == r)
-    }
-
     fn frag_for_y(pb: &ParaBox, gy: f32) -> &Frag {
         pb.frags.iter().find(|f| gy >= f.g0 - 0.01 && gy < f.g1).unwrap_or_else(|| pb.frags.last().unwrap())
     }
