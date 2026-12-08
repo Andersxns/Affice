@@ -8,3 +8,4 @@ Thumbs.db
 .vite/
 coverage/
 *.tmp
+target/
