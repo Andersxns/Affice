@@ -1,6 +1,24 @@
 [package]
 name = "affice"
+description = "Affice: documents, spreadsheets and presentations"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
 [dependencies]
+affice-core.workspace = true
+affice-sheets.workspace = true
+affice-docs.workspace = true
+affice-slides.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "x11", "wayland", "accesskit"] }
+rfd = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+
+
+[[bin]]
+name = "affice"
+path = "src/main.rs"
