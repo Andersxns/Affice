@@ -1085,6 +1085,20 @@ impl SlidesTab {
             }
         }
         let pressed = ctx.input(|i| i.pointer.primary_pressed()) && (resp.hovered() || resp.is_pointer_button_down_on());
+        if self.brush.is_some() {
+            if resp.hovered() {
+                ctx.set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.brush = None;
+            } else if pressed {
+                match hit {
+                    Some(id) => self.apply_brush(id),
+                    None => self.brush = None,
+                }
+                return;
+            }
+        }
         if pressed {
             resp.request_focus();
             if self.tool != Tool::Select {

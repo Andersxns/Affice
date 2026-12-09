@@ -67,7 +67,13 @@ impl SlidesTab {
     fn rb_home(&mut self, ui: &mut Ui) {
         let has = !self.sel.is_empty() && self.edit.is_none();
         group(ui, "Clipboard", |ui| {
-            if big(ui, Icon::Paste, "Paste", "Paste (Ctrl+V)").clicked() {
+            let paste = crate::ribbon::big_split(ui, Icon::Paste, "Paste", "Paste (Ctrl+V)", |ui| {
+                if ui.add_enabled(has, egui::Button::new("Duplicate (Ctrl+D)")).clicked() {
+                    self.duplicate_sel();
+                    ui.close();
+                }
+            });
+            if paste {
                 if self.edit.is_some() || self.clip.is_empty() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                 } else {
@@ -84,8 +90,8 @@ impl SlidesTab {
                     let t = self.copy_sel();
                     ui.ctx().copy_text(t);
                 }
-                if small_enabled(ui, has, Icon::Duplicate, "Duplicate", "Duplicate (Ctrl+D)").clicked() {
-                    self.duplicate_sel();
+                if let Some(sticky) = crate::ribbon::format_painter(ui, self.brush.is_some()) {
+                    self.pick_brush(sticky);
                 }
             });
         });

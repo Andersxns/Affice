@@ -1014,6 +1014,17 @@ impl SheetTab {
 
             let geo_handle = handle;
             self.grid_pointer(ui, &resp, &g, rect, ch_rect, rh_rect, corner, geo_handle);
+            if self.brush.is_some() {
+                if resp.hovered() {
+                    ctx.set_cursor_icon(CursorIcon::Crosshair);
+                }
+                if resp.drag_stopped() || resp.clicked() {
+                    self.apply_brush();
+                }
+                if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                    self.brush = None;
+                }
+            }
             self.cell_editor(ui, &g);
             if resp.has_focus() {
                 ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));

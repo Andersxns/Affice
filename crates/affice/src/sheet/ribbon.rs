@@ -57,7 +57,28 @@ impl SheetTab {
     fn rb_home(&mut self, ui: &mut Ui) {
         let st = self.cur_style();
         group(ui, "Clipboard", |ui| {
-            if big(ui, crate::icons::Icon::Paste, "Paste", "Paste (Ctrl+V)").clicked() {
+            let has_clip = self.clip.is_some();
+            let paste = ribbon::big_split(ui, Icon::Paste, "Paste", "Paste (Ctrl+V)", |ui| {
+                if ui.add_enabled(has_clip, egui::Button::new("Paste")).clicked() {
+                    if let Some((t, ..)) = self.clip.clone() {
+                        self.paste(&t, PasteMode::All);
+                    }
+                    ui.close();
+                }
+                if ui.add_enabled(has_clip, egui::Button::new("Values Only")).clicked() {
+                    if let Some((t, ..)) = self.clip.clone() {
+                        self.paste(&t, PasteMode::Values);
+                    }
+                    ui.close();
+                }
+                if ui.add_enabled(has_clip, egui::Button::new("Formatting Only")).clicked() {
+                    if let Some((t, ..)) = self.clip.clone() {
+                        self.paste(&t, PasteMode::Formats);
+                    }
+                    ui.close();
+                }
+            });
+            if paste {
                 self.refocus(ui.ctx());
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
             }
@@ -70,21 +91,9 @@ impl SheetTab {
                     let t = self.copy(false);
                     ui.ctx().copy_text(t);
                 }
-                let has_clip = self.clip.is_some();
-                small_menu(ui, Some(Icon::Paste), "Paste Special", "", |ui| {
-                    if ui.add_enabled(has_clip, egui::Button::new("Values Only")).clicked() {
-                        if let Some((t, ..)) = self.clip.clone() {
-                            self.paste(&t, PasteMode::Values);
-                        }
-                        ui.close();
-                    }
-                    if ui.add_enabled(has_clip, egui::Button::new("Formatting Only")).clicked() {
-                        if let Some((t, ..)) = self.clip.clone() {
-                            self.paste(&t, PasteMode::Formats);
-                        }
-                        ui.close();
-                    }
-                });
+                if let Some(sticky) = crate::ribbon::format_painter(ui, self.brush.is_some()) {
+                    self.pick_brush(sticky);
+                }
             });
         });
         group(ui, "Font", |ui| {

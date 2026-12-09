@@ -110,6 +110,8 @@ pub struct SheetTab {
     pub find: Find,
     pub dialog: Dialog,
     pub selected_chart: Option<usize>,
+    /// Format Painter: the styles picked up (row by row) and whether it stays on.
+    pub brush: Option<(Vec<Vec<Style>>, bool)>,
     pub zoom: f32,
     pub focus_next: bool,
     pub scroll_to_cur: bool,
@@ -140,6 +142,7 @@ impl SheetTab {
             find: Find::default(),
             dialog: Dialog::None,
             selected_chart: None,
+            brush: None,
             zoom: 1.0,
             focus_next: true,
             scroll_to_cur: false,
@@ -367,6 +370,46 @@ impl SheetTab {
         let r = if r.rows() > 5000 || r.cols() > 500 { self.sel_used() } else { r };
         ops::apply_style(&mut self.wb, s, r, f);
         self.dirty = true;
+    }
+
+    /// Format Painter button: picks up the selection's formatting, or puts the brush down.
+    pub fn pick_brush(&mut self, sticky: bool) {
+        if self.brush.as_ref().is_some_and(|b| b.1 == sticky || !sticky) {
+            self.brush = None;
+            return;
+        }
+        let s = self.s();
+        let r = self.sel();
+        let (rows, cols) = (r.rows().min(500), r.cols().min(100));
+        let grid = (0..rows).map(|i| (0..cols).map(|j| self.wb.cell_style(s, CellAddr::new(r.r1 + i, r.c1 + j)).clone()).collect()).collect();
+        self.brush = Some((grid, sticky));
+    }
+
+    /// Paints the picked-up formatting over the selection, repeating it to fill a larger selection.
+    pub fn apply_brush(&mut self) {
+        let Some((grid, sticky)) = self.brush.clone() else { return };
+        let (gr, gc) = (grid.len() as u32, grid.first().map_or(0, |r| r.len()) as u32);
+        if gr == 0 || gc == 0 {
+            return;
+        }
+        let sel = self.sel();
+        let target = if sel.is_single() { Range::new(sel.r1, sel.c1, sel.r1 + gr - 1, sel.c1 + gc - 1) } else { sel };
+        let target = Range::new(target.r1, target.c1, target.r2.min(target.r1 + 4999), target.c2.min(target.c1 + 499));
+        self.snapshot();
+        let s = self.s();
+        for r in target.r1..=target.r2 {
+            for c in target.c1..=target.c2 {
+                let st = grid[((r - target.r1) % gr) as usize][((c - target.c1) % gc) as usize].clone();
+                ops::apply_style(&mut self.wb, s, Range::new(r, c, r, c), move |x| *x = st.clone());
+            }
+        }
+        self.anchor = target.start();
+        self.cur = CellAddr::new(target.r2, target.c2);
+        self.dirty = true;
+        self.changed();
+        if !sticky {
+            self.brush = None;
+        }
     }
 
     pub fn cur_style(&self) -> Style {

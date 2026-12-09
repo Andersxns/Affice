@@ -90,6 +90,14 @@ pub struct SlidesTab {
     pub focus_next: bool,
     pub show_notes: bool,
     pub message: String,
+    /// Format Painter: fill, outline and text format picked up from a shape, and whether it stays on.
+    pub brush: Option<(SlideBrush, bool)>,
+}
+
+#[derive(Clone)]
+pub struct SlideBrush {
+    pub shape: Option<(Fill, Option<affice_slides::model::Stroke>)>,
+    pub run: Option<TextRun>,
 }
 
 pub fn find(els: &[Element], id: u64) -> Option<&Element> {
@@ -338,6 +346,7 @@ impl SlidesTab {
             focus_next: true,
             show_notes: true,
             message: String::new(),
+            brush: None,
         }
     }
 
@@ -350,6 +359,50 @@ impl SlidesTab {
 
     pub fn showing(&self) -> bool {
         self.show.is_some()
+    }
+
+    /// Format Painter button: picks up the selected shape's formatting, or puts the brush down.
+    pub fn pick_brush(&mut self, sticky: bool) {
+        if self.brush.as_ref().is_some_and(|b| b.1 == sticky || !sticky) {
+            self.brush = None;
+            return;
+        }
+        let Some(e) = self.sel.first().and_then(|id| find(&self.slide().elements, *id)) else { return };
+        let shape = match &e.content {
+            Content::Shape(s) => Some((s.fill.clone(), s.stroke.clone())),
+            _ => None,
+        };
+        let run = e.text().and_then(|t| t.paras.iter().flat_map(|p| p.runs.iter()).find(|r| !r.text.trim().is_empty())).map(|r| TextRun {
+            text: String::new(),
+            link: None,
+            ..r.clone()
+        });
+        self.brush = Some((SlideBrush { shape, run }, sticky));
+    }
+
+    /// Paints the picked-up formatting onto the shape `id`.
+    pub fn apply_brush(&mut self, id: u64) {
+        let Some((b, sticky)) = self.brush.clone() else { return };
+        self.snapshot();
+        if let Some(e) = find_mut(&mut self.slide_mut().elements, id) {
+            if let (Content::Shape(s), Some((fill, stroke))) = (&mut e.content, &b.shape) {
+                s.fill = fill.clone();
+                s.stroke = stroke.clone();
+            }
+            if let (Some(t), Some(r)) = (e.text_mut(), &b.run) {
+                for p in &mut t.paras {
+                    for x in &mut p.runs {
+                        let (text, link) = (std::mem::take(&mut x.text), x.link.take());
+                        *x = TextRun { text, link, ..r.clone() };
+                    }
+                }
+            }
+        }
+        self.sel = vec![id];
+        self.dirty = true;
+        if !sticky {
+            self.brush = None;
+        }
     }
 
     pub fn slide(&self) -> &Slide {

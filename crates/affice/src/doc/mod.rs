@@ -38,7 +38,17 @@ pub struct Find {
     pub focus: bool,
 }
 
+/// Formatting picked up by the Format Painter.
+#[derive(Clone)]
+pub struct Brush {
+    pub chars: CharFmt,
+    pub para: Paragraph,
+    /// Keep painting after the first use (double-click on the button).
+    pub sticky: bool,
+}
+
 pub struct DocTab {
+    pub brush: Option<Brush>,
     pub doc: Document,
     pub path: Option<PathBuf>,
     pub dirty: bool,
@@ -68,6 +78,7 @@ impl DocTab {
         doc.ensure_editable();
         let refs = refs(&doc);
         DocTab {
+            brush: None,
             doc,
             path,
             dirty: false,
@@ -606,6 +617,53 @@ impl DocTab {
     }
 
     // ----- formatting -----
+
+    /// Format Painter button: picks up the formatting at the caret, or puts the brush down.
+    pub fn pick_brush(&mut self, sticky: bool) {
+        if self.brush.as_ref().is_some_and(|b| b.sticky == sticky || !sticky) {
+            self.brush = None;
+            return;
+        }
+        let chars = self.caret_fmt();
+        let para = self.cur_para().map(|p| Paragraph { runs: Vec::new(), ..p.clone() }).unwrap_or_default();
+        self.brush = Some(Brush { chars, para, sticky });
+    }
+
+    /// Paints the picked-up formatting onto the selection (or the word clicked).
+    pub fn apply_brush(&mut self) {
+        let Some(b) = self.brush.clone() else { return };
+        if !self.has_sel() {
+            let (a, e) = self.word_at(self.caret);
+            self.anchor = Pos { p: self.caret.p, ch: a };
+            self.caret = Pos { p: self.caret.p, ch: e };
+        }
+        let (a, e) = self.sel();
+        let whole = a.ch == 0 && e.ch >= self.para_len(e.p);
+        if self.has_sel() {
+            let f = b.chars.clone();
+            self.format_chars(&move |c| {
+                let link = c.link.take();
+                *c = f.clone();
+                c.link = link;
+            });
+        }
+        if whole || a.p != e.p {
+            let src = b.para;
+            self.format_paras(&move |p| {
+                p.style = src.style;
+                p.align = src.align;
+                p.indent = src.indent;
+                p.first_line = src.first_line;
+                p.space_before = src.space_before;
+                p.space_after = src.space_after;
+                p.line_height = src.line_height;
+                p.shading = src.shading;
+            });
+        }
+        if !b.sticky {
+            self.brush = None;
+        }
+    }
 
     /// Applies a character change to the selection, or to the text typed next.
     pub fn format_chars(&mut self, f: &dyn Fn(&mut CharFmt)) {

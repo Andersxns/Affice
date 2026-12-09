@@ -148,6 +148,31 @@ pub fn big_toggle(ui: &mut Ui, on: bool, icon: Icon, label: &str, tip: &str) -> 
     big_raw(ui, icon, label, true, on, false).on_hover_text(tip)
 }
 
+/// A split button: the icon half runs the command, the label half opens a menu of variants.
+pub fn big_split(ui: &mut Ui, icon: Icon, label: &str, tip: &str, add: impl FnOnce(&mut Ui)) -> bool {
+    let p = pal(ui.ctx());
+    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font(), p.text).size().x);
+    let w = (tw + 12.0).max(42.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(w, CONTENT), Sense::hover());
+    let top = Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 40.0));
+    let bottom = Rect::from_min_max(egui::pos2(rect.left(), top.bottom()), rect.max);
+    let rt = ui.interact(top, ui.id().with((label, "split-top")), Sense::click()).on_hover_text(tip);
+    let rb = ui.interact(bottom, ui.id().with((label, "split-bottom")), Sense::click()).on_hover_text(format!("{label} options"));
+    if rt.hovered() || rb.hovered() {
+        ui.painter().rect_stroke(rect, 1.0, crate::theme::stroke(1.0, p.hairline), egui::StrokeKind::Inside);
+    }
+    button_bg(ui, top, &rt, false, &p);
+    button_bg(ui, bottom, &rb, false, &p);
+    icons::paint(ui.painter(), Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 20.0), Vec2::splat(32.0)), icon, &p, true);
+    ui.painter().text(egui::pos2(rect.center().x, rect.top() + 44.0), Align2::CENTER_TOP, label, font(), p.text);
+    caret(ui, egui::pos2(rect.center().x, rect.top() + 62.0), p.text);
+    egui::Popup::menu(&rb).show(|ui| {
+        ui.set_min_width(160.0);
+        add(ui)
+    });
+    rt.clicked()
+}
+
 /// A large button that opens a menu.
 pub fn big_menu(ui: &mut Ui, icon: Icon, label: &str, tip: &str, add: impl FnOnce(&mut Ui)) {
     let resp = big_raw(ui, icon, label, true, false, true).on_hover_text(tip);
@@ -205,6 +230,29 @@ pub fn small_enabled(ui: &mut Ui, enabled: bool, icon: Icon, label: &str, tip: &
 /// A small icon button that stays pressed while `on`.
 pub fn toggle(ui: &mut Ui, on: bool, icon: Icon, tip: &str) -> Response {
     small_raw(ui, Some(icon), "", true, on, false).on_hover_text(tip)
+}
+
+/// A small button with a label that stays pressed while `on`.
+pub fn small_toggle(ui: &mut Ui, on: bool, icon: Icon, label: &str, tip: &str) -> Response {
+    small_raw(ui, Some(icon), label, true, on, false).on_hover_text(tip)
+}
+
+/// Format Painter: click to copy formatting once, double-click to keep painting until Esc.
+pub fn format_painter(ui: &mut Ui, on: bool) -> Option<bool> {
+    let r = small_toggle(
+        ui,
+        on,
+        Icon::FormatPainter,
+        "Format Painter",
+        "Copy formatting from one place and apply it to another. Double-click to apply it to several places; Esc stops.",
+    );
+    if r.double_clicked() {
+        Some(true)
+    } else if r.clicked() {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// A small toggle showing styled text (B, I, U, …) instead of an icon.

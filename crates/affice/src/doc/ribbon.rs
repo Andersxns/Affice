@@ -52,6 +52,9 @@ impl DocTab {
                         ui.ctx().copy_text(t);
                     }
                 }
+                if let Some(sticky) = crate::ribbon::format_painter(ui, self.brush.is_some()) {
+                    self.pick_brush(sticky);
+                }
             });
         });
         let cur_style = self.cur_para().map(|p| p.style).unwrap_or_default();

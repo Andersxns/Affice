@@ -468,6 +468,24 @@ impl DocTab {
                 }
             }
             self.handle_pointer(ui, &resp, origin, rect);
+            if self.brush.is_some() {
+                if resp.hovered() {
+                    ctx.set_cursor_icon(CursorIcon::Crosshair);
+                }
+                if resp.clicked() {
+                    if let Some(pos) = resp.interact_pointer_pos() {
+                        let (p, ch) = self.lay().hit(pos - origin);
+                        self.caret = Pos { p, ch };
+                        self.anchor = self.caret;
+                    }
+                }
+                if resp.drag_stopped() || resp.clicked() {
+                    self.apply_brush();
+                }
+                if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                    self.brush = None;
+                }
+            }
             if resp.has_focus() {
                 ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }));
                 self.handle_keys(ui, visible.height());
