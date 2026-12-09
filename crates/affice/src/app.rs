@@ -4,6 +4,7 @@ use crate::backstage::{self, FileInfo, Page};
 use crate::doc::DocTab;
 use crate::icons::{self, Icon};
 use crate::images::ImageCache;
+use crate::pdf;
 use crate::ribbon;
 use crate::settings::Settings;
 use crate::sheet::SheetTab;
@@ -112,6 +113,7 @@ pub struct AfficeApp {
     home_page: Page,
     /// Frame on which to give the editor back the keyboard after a ribbon click.
     refocus_at: Option<u64>,
+    print: backstage::PrintView,
 }
 
 const DOC_EXT: &[&str] = &["docx", "odt", "rtf", "html", "md", "txt", "afdoc"];
@@ -121,6 +123,7 @@ const SLIDE_EXT: &[&str] = &["pptx", "odp", "afslides"];
 fn export_items(kind: Kind) -> &'static [(&'static str, &'static str)] {
     match kind {
         Kind::Document => &[
+            ("pdf", "PDF document (.pdf)"),
             ("docx", "Word document (.docx)"),
             ("odt", "OpenDocument text (.odt)"),
             ("rtf", "Rich text (.rtf)"),
@@ -129,6 +132,7 @@ fn export_items(kind: Kind) -> &'static [(&'static str, &'static str)] {
             ("txt", "Plain text (.txt)"),
         ],
         Kind::Spreadsheet => &[
+            ("pdf", "PDF document (.pdf)"),
             ("xlsx", "Excel workbook (.xlsx)"),
             ("ods", "OpenDocument spreadsheet (.ods)"),
             ("csv", "CSV, current sheet (.csv)"),
@@ -137,7 +141,12 @@ fn export_items(kind: Kind) -> &'static [(&'static str, &'static str)] {
             ("md", "Markdown table (.md)"),
             ("json", "JSON, current sheet (.json)"),
         ],
-        Kind::Presentation => &[("pptx", "PowerPoint presentation (.pptx)"), ("odp", "OpenDocument presentation (.odp)"), ("txt", "Outline as text (.txt)")],
+        Kind::Presentation => &[
+            ("pdf", "PDF document (.pdf)"),
+            ("pptx", "PowerPoint presentation (.pptx)"),
+            ("odp", "OpenDocument presentation (.odp)"),
+            ("txt", "Outline as text (.txt)"),
+        ],
     }
 }
 
@@ -162,6 +171,7 @@ impl AfficeApp {
             backstage: None,
             home_page: Page::Home,
             refocus_at: None,
+            print: backstage::PrintView::default(),
         };
         for f in files {
             app.open_path(&f);
@@ -354,7 +364,77 @@ impl AfficeApp {
         Ok(())
     }
 
-    fn export(&mut self, idx: usize, ext: &str, label: &str) {
+    /// The tab's printed pages for the given print choices.
+    fn pdf_pages(&mut self, ctx: &egui::Context, idx: usize, o: &pdf::PrintOptions) -> Vec<pdf::Page> {
+        let mut pages = match &mut self.tabs[idx] {
+            Tab::Doc(t) => t.print_pages(ctx, &mut self.images),
+            Tab::Sheet(t) => t.print_pages(ctx, o),
+            Tab::Slides(t) => t.print_pages(ctx, &mut self.images, o),
+            Tab::Start => Vec::new(),
+        };
+        if let Some((a, b)) = o.range {
+            let n = pages.len();
+            let (a, b) = (a.clamp(1, n.max(1)), b.clamp(1, n.max(1)));
+            pages = pages.into_iter().skip(a - 1).take(b + 1 - a).collect();
+        }
+        pages
+    }
+
+    fn write_pdf(&mut self, ctx: &egui::Context, idx: usize, o: &pdf::PrintOptions, path: &Path) -> Result<(), String> {
+        let pages = self.pdf_pages(ctx, idx, o);
+        if pages.is_empty() {
+            return Err("There is nothing to print.".into());
+        }
+        let bytes = pdf::write(&pages, &self.images, &self.tabs[idx].title());
+        std::fs::write(path, bytes).map_err(|e| e.to_string())
+    }
+
+    fn save_pdf_as(&mut self, ctx: &egui::Context, idx: usize, o: &pdf::PrintOptions) {
+        let stem = self.tabs[idx].path().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| self.tabs[idx].title());
+        if let Some(mut path) = rfd::FileDialog::new().set_file_name(format!("{stem}.pdf")).add_filter("PDF document", &["pdf"]).save_file() {
+            if path.extension().is_none() {
+                path.set_extension("pdf");
+            }
+            match self.write_pdf(ctx, idx, o, &path) {
+                Ok(()) => self.notify(ctx, format!("Saved {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
+                Err(e) => self.dialog = AppDialog::Message("Could not save the PDF".into(), e),
+            }
+        }
+    }
+
+    fn print_now(&mut self, ctx: &egui::Context) {
+        let idx = self.active;
+        let o = self.print.opts.clone();
+        let printers = self.print.printers.clone().unwrap_or_default();
+        if o.printer == printers.len() {
+            self.save_pdf_as(ctx, idx, &o);
+            return;
+        }
+        let path = std::env::temp_dir().join(format!("affice-print-{}-{}.pdf", std::process::id(), ctx.cumulative_frame_nr()));
+        if let Err(e) = self.write_pdf(ctx, idx, &o, &path) {
+            self.dialog = AppDialog::Message("Could not print".into(), e);
+            return;
+        }
+        let result = if o.printer < printers.len() {
+            pdf::send_to_printer(&path, &printers[o.printer], o.copies, None).map(|_| format!("Sent to {}", printers[o.printer]))
+        } else {
+            pdf::open_with_system(&path).map(|_| "Opened in your PDF viewer".to_string())
+        };
+        match result {
+            Ok(msg) => {
+                self.backstage = None;
+                self.notify(ctx, msg);
+            }
+            Err(e) => self.dialog = AppDialog::Message("Could not print".into(), e),
+        }
+    }
+
+    fn export(&mut self, ctx: &egui::Context, idx: usize, ext: &str, label: &str) {
+        if ext == "pdf" {
+            let o = pdf::PrintOptions { range: None, ..self.print.opts.clone() };
+            self.save_pdf_as(ctx, idx, &o);
+            return;
+        }
         let stem = self.tabs[idx].path().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| self.tabs[idx].title());
         if let Some(mut path) = rfd::FileDialog::new().set_file_name(format!("{stem}.{ext}")).add_filter(label, &[ext]).save_file() {
             if path.extension().is_none() {
@@ -699,8 +779,9 @@ impl AfficeApp {
                 }
             }
             A::Export(ext, label) => {
-                self.export(self.active, ext, label);
+                self.export(ctx, self.active, ext, label);
             }
+            A::Print => self.print_now(ctx),
             A::Close => {
                 self.backstage = None;
                 self.request_close(self.active);
@@ -775,6 +856,9 @@ impl AfficeApp {
             self.save(self.active, true);
         } else if sc(Modifiers::COMMAND, Key::S) {
             self.save(self.active, false);
+        }
+        if sc(Modifiers::COMMAND, Key::P) && self.active > 0 {
+            self.backstage = Some(Page::Print);
         }
         if sc(Modifiers::COMMAND, Key::O) {
             self.open_dialog();
@@ -1085,13 +1169,27 @@ impl eframe::App for AfficeApp {
                 Tab::Start => {}
             }
         }
+        if self.backstage == Some(Page::Print) && !on_start {
+            if self.print.printers.is_none() {
+                let found = pdf::printers();
+                self.print.opts.printer = if found.is_empty() { 1 } else { 0 };
+                self.print.printers = Some(found);
+            }
+            let key = (active, pdf::PrintOptions { range: None, copies: 1, printer: 0, ..self.print.opts.clone() });
+            if self.print.made_for.as_ref() != Some(&key) {
+                self.print.pages = self.pdf_pages(ctx, active, &key.1);
+                self.print.made_for = Some(key);
+            }
+        } else {
+            self.print.made_for = None;
+        }
         let mut bs_action = None;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(if in_backstage { p.panel } else { p.desk })).show(ctx, |ui| {
             if on_start {
-                bs_action = backstage::show(ui, &mut self.home_page, &mut self.settings, None);
+                bs_action = backstage::show(ui, &mut self.home_page, &mut self.settings, None, &mut self.print);
             } else if let Some(mut page) = self.backstage {
                 let info = self.file_info();
-                bs_action = backstage::show(ui, &mut page, &mut self.settings, info.as_ref());
+                bs_action = backstage::show(ui, &mut page, &mut self.settings, info.as_ref(), &mut self.print);
                 if self.backstage.is_some() {
                     self.backstage = Some(page);
                 }

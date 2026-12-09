@@ -8,6 +8,7 @@ mod charts;
 mod doc;
 mod icons;
 mod images;
+mod pdf;
 mod ribbon;
 mod settings;
 mod sheet;

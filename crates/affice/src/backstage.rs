@@ -2,6 +2,7 @@
 //! pages for starting new files, opening recent ones, file info, export, options and about.
 
 use crate::icons::{self, Icon};
+use crate::pdf::{self, Fit, Paper, PrintOptions, SheetScope, SlideLayout};
 use crate::settings::{when, Settings};
 use crate::templates::{Kind, TEMPLATES};
 use crate::theme::{self, pal, ui_bold, Palette, DOC_ACCENT, SHEET_ACCENT, SLIDE_ACCENT};
@@ -14,6 +15,7 @@ pub enum Page {
     New,
     Open,
     Info,
+    Print,
     Export,
     Options,
     About,
@@ -28,6 +30,7 @@ pub enum Action {
     Save,
     SaveAs,
     Export(&'static str, &'static str),
+    Print,
     Close,
     Restyle,
     Shortcuts,
@@ -43,6 +46,28 @@ pub struct FileInfo {
     pub exports: &'static [(&'static str, &'static str)],
 }
 
+/// The Print page's state: the choices, the printers found, and the pages made from them.
+#[derive(Default)]
+pub struct PrintView {
+    pub opts: PrintOptions,
+    pub printers: Option<Vec<String>>,
+    pub pages: Vec<pdf::Page>,
+    pub shown: usize,
+    /// The options and tab the pages were made for.
+    pub made_for: Option<(usize, PrintOptions)>,
+    pub custom_range: bool,
+}
+
+impl PrintView {
+    /// Where the Print button sends the file: a printer, or one of the two extra choices.
+    pub fn destinations(&self) -> Vec<String> {
+        let mut v = self.printers.clone().unwrap_or_default();
+        v.push("Save as PDF".into());
+        v.push("Open in PDF viewer".into());
+        v
+    }
+}
+
 pub fn kind_accent(k: Kind) -> Color32 {
     match k {
         Kind::Document => DOC_ACCENT,
@@ -52,7 +77,7 @@ pub fn kind_accent(k: Kind) -> Color32 {
 }
 
 /// The rail and the selected page. `file` is None on the Home screen.
-pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<&FileInfo>) -> Option<Action> {
+pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<&FileInfo>, print: &mut PrintView) -> Option<Action> {
     let p = pal(ui.ctx());
     let band = theme::band();
     let full = ui.max_rect();
@@ -113,6 +138,9 @@ pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<
             if on(ui, None, "Save As", false) {
                 action = Some(Action::SaveAs);
             }
+            if on(ui, None, "Print", *page == Page::Print) {
+                *page = Page::Print;
+            }
             if !f.exports.is_empty() && on(ui, None, "Export", *page == Page::Export) {
                 *page = Page::Export;
             }
@@ -136,6 +164,10 @@ pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<
 
     // ---- page
     let inner = content.shrink2(vec2(44.0, 0.0));
+    if let (Page::Print, Some(f)) = (*page, file) {
+        print_page(ui, inner, f, print, &mut action);
+        return action;
+    }
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
         egui::ScrollArea::vertical().id_salt(("bs", *page as u8)).auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(28.0);
@@ -218,6 +250,7 @@ pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<
                         }
                     }
                 }
+                Page::Print => {}
                 Page::Export => {
                     if let Some(f) = file {
                         title(ui, "Export");
@@ -467,4 +500,158 @@ fn recent_table(ui: &mut Ui, settings: &Settings, action: &mut Option<Action>) {
             }
         });
     }
+}
+
+fn print_page(ui: &mut Ui, inner: Rect, f: &FileInfo, pv: &mut PrintView, action: &mut Option<Action>) {
+    let p = pal(ui.ctx());
+    let left = Rect::from_min_size(inner.min, vec2(300.0, inner.height()));
+    let right = Rect::from_min_max(egui::pos2(left.right() + 36.0, inner.top() + 28.0), egui::pos2(inner.right() + 30.0, inner.bottom() - 16.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+        egui::ScrollArea::vertical().id_salt("print-opts").auto_shrink([false, false]).show(ui, |ui| {
+            ui.add_space(28.0);
+            title(ui, "Print");
+            ui.horizontal(|ui| {
+                let (r, resp) = ui.allocate_exact_size(vec2(92.0, 92.0), Sense::click());
+                let fill = if resp.hovered() { p.hover } else { p.window };
+                ui.painter().rect(r, 2.0, fill, theme::stroke(1.0, p.hairline), egui::StrokeKind::Inside);
+                icons::paint(ui.painter(), Rect::from_center_size(r.center() - vec2(0.0, 12.0), Vec2::splat(34.0)), Icon::Print, &p, true);
+                ui.painter().text(egui::pos2(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, "Print", FontId::proportional(14.0), p.text);
+                if resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Print (Ctrl+P)").clicked() {
+                    *action = Some(Action::Print);
+                }
+                ui.add_space(12.0);
+                ui.vertical(|ui| {
+                    ui.add_space(30.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Copies:");
+                        ui.add(egui::DragValue::new(&mut pv.opts.copies).range(1..=99));
+                    });
+                });
+            });
+            ui.add_space(16.0);
+            sub(ui, "Printer");
+            let dests = pv.destinations();
+            pv.opts.printer = pv.opts.printer.min(dests.len() - 1);
+            egui::ComboBox::from_id_salt("printer").width(280.0).selected_text(dests[pv.opts.printer].clone()).show_ui(ui, |ui| {
+                for (i, d) in dests.iter().enumerate() {
+                    ui.selectable_value(&mut pv.opts.printer, i, d);
+                }
+            });
+            if pv.printers.as_ref().is_some_and(|v| v.is_empty()) {
+                ui.label(RichText::new("No printers were found. Choose Open in PDF viewer to print from there.").small().color(p.muted));
+            }
+            ui.add_space(16.0);
+            sub(ui, "Settings");
+            let wide = 280.0;
+            match f.kind {
+                Kind::Spreadsheet => {
+                    let scopes = [
+                        (SheetScope::Active, "Print Active Sheet"),
+                        (SheetScope::Workbook, "Print Entire Workbook"),
+                        (SheetScope::Selection, "Print Selection"),
+                    ];
+                    pick(ui, "scope", wide, &mut pv.opts.scope, &scopes);
+                }
+                Kind::Presentation => {
+                    let layouts = [
+                        (SlideLayout::Full, "Full Page Slides"),
+                        (SlideLayout::Notes, "Notes Pages"),
+                        (SlideLayout::Handouts(1), "Handouts: 1 Slide"),
+                        (SlideLayout::Handouts(2), "Handouts: 2 Slides"),
+                        (SlideLayout::Handouts(3), "Handouts: 3 Slides with lines"),
+                        (SlideLayout::Handouts(4), "Handouts: 4 Slides"),
+                        (SlideLayout::Handouts(6), "Handouts: 6 Slides"),
+                        (SlideLayout::Handouts(9), "Handouts: 9 Slides"),
+                    ];
+                    pick(ui, "layout", wide, &mut pv.opts.slides, &layouts);
+                }
+                Kind::Document => {}
+            }
+            let mut custom = pv.custom_range;
+            pick(ui, "range", wide, &mut custom, &[(false, "Print All Pages"), (true, "Custom Print")]);
+            if custom != pv.custom_range {
+                pv.custom_range = custom;
+                pv.opts.range = if custom { Some((1, pv.pages.len().max(1))) } else { None };
+            }
+            if let Some((a, b)) = &mut pv.opts.range {
+                ui.horizontal(|ui| {
+                    ui.label("Pages:");
+                    ui.add(egui::DragValue::new(a).range(1..=9999));
+                    ui.label("to");
+                    ui.add(egui::DragValue::new(b).range(1..=9999));
+                });
+                if *b < *a {
+                    *b = *a;
+                }
+            }
+            if f.kind != Kind::Document {
+                if f.kind == Kind::Spreadsheet || pv.opts.slides != SlideLayout::Full {
+                    if f.kind == Kind::Spreadsheet {
+                        pick(ui, "orient", wide, &mut pv.opts.landscape, &[(false, "Portrait Orientation"), (true, "Landscape Orientation")]);
+                    }
+                    pick(ui, "paper", wide, &mut pv.opts.paper, &[(Paper::Letter, "Letter (8.5\" × 11\")"), (Paper::A4, "A4 (21 cm × 29.7 cm)")]);
+                }
+                if f.kind == Kind::Spreadsheet {
+                    let fits = [
+                        (Fit::None, "No Scaling"),
+                        (Fit::Sheet, "Fit Sheet on One Page"),
+                        (Fit::Columns, "Fit All Columns on One Page"),
+                        (Fit::Rows, "Fit All Rows on One Page"),
+                    ];
+                    pick(ui, "fit", wide, &mut pv.opts.fit, &fits);
+                    ui.checkbox(&mut pv.opts.gridlines, "Print gridlines");
+                    ui.checkbox(&mut pv.opts.headings, "Print row and column headings");
+                }
+            } else {
+                ui.label(RichText::new("Paper size, orientation and margins come from Layout ▸ Page Setup.").small().color(p.muted));
+            }
+        });
+    });
+    // ---- preview
+    let n = pv.pages.len();
+    let nav_h = 30.0;
+    let area = Rect::from_min_max(right.min, egui::pos2(right.right(), right.bottom() - nav_h));
+    ui.painter().rect_filled(Rect::from_min_max(egui::pos2(left.right() + 16.0, inner.top()), egui::pos2(inner.right() + 44.0, inner.bottom())), 0.0, p.desk);
+    if n == 0 {
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, "Nothing to print", FontId::proportional(15.0), p.muted);
+        return;
+    }
+    pv.shown = pv.shown.min(n - 1);
+    let page = &pv.pages[pv.shown];
+    let k = (area.width() / page.size.x).min(area.height() / page.size.y);
+    let r = Rect::from_center_size(area.center(), page.size * k);
+    ui.painter().rect_filled(r.translate(vec2(0.0, 2.0)).expand(1.0), 0.0, Color32::from_black_alpha(40));
+    pdf::preview(ui.painter(), page, r);
+    let nav = Rect::from_min_max(egui::pos2(area.left(), area.bottom() + 4.0), right.max);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(nav).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        if ui.add_enabled(pv.shown > 0, egui::Button::new("◀").frame_when_inactive(false)).on_hover_text("Previous page").clicked() {
+            pv.shown -= 1;
+        }
+        let mut shown = pv.shown + 1;
+        ui.add(egui::DragValue::new(&mut shown).range(1..=n));
+        pv.shown = shown - 1;
+        ui.label(format!("of {n}"));
+        if ui.add_enabled(pv.shown + 1 < n, egui::Button::new("▶").frame_when_inactive(false)).on_hover_text("Next page").clicked() {
+            pv.shown += 1;
+        }
+    });
+    let resp = ui.interact(area, egui::Id::new("print-preview"), Sense::hover());
+    if resp.hovered() {
+        let d = ui.input(|i| i.raw_scroll_delta.y);
+        if d < -1.0 && pv.shown + 1 < n {
+            pv.shown += 1;
+        } else if d > 1.0 && pv.shown > 0 {
+            pv.shown -= 1;
+        }
+    }
+}
+
+fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, width: f32, v: &mut T, items: &[(T, &str)]) {
+    let cur = items.iter().find(|(x, _)| x == v).map(|(_, l)| *l).unwrap_or("");
+    egui::ComboBox::from_id_salt(id).width(width).selected_text(cur).show_ui(ui, |ui| {
+        for (x, l) in items {
+            ui.selectable_value(v, *x, *l);
+        }
+    });
+    ui.add_space(6.0);
 }

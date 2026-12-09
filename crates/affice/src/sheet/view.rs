@@ -1916,3 +1916,124 @@ fn dashed_rect(p: &egui::Painter, r: Rect, c: Color32, t: f32) {
         }
     }
 }
+
+// ------------------------------------------------------------ printing
+
+impl SheetTab {
+    /// Splits the sheet (or workbook, or selection) into printed pages.
+    pub fn print_pages(&mut self, ctx: &egui::Context, o: &crate::pdf::PrintOptions) -> Vec<crate::pdf::Page> {
+        use crate::pdf::{Fit, SheetScope};
+        let keep = self.wb.active;
+        let sheets: Vec<usize> = match o.scope {
+            SheetScope::Workbook => (0..self.wb.sheets.len()).collect(),
+            _ => vec![keep],
+        };
+        let paper = o.paper.size(o.landscape) * (96.0 / 72.0);
+        let (mx, my) = (0.7 * 96.0, 0.75 * 96.0);
+        let avail = vec2(paper.x - 2.0 * mx, paper.y - 2.0 * my);
+        let mut out = Vec::new();
+        for s in sheets {
+            self.wb.active = s;
+            let sh = &self.wb.sheets[s];
+            let range = if o.scope == SheetScope::Selection {
+                Some(self.sel())
+            } else {
+                let mut b = sh.used_bounds();
+                for ch in &sh.charts {
+                    let (r, c) = (self.rows_axis().at((ch.y + ch.h) / 1.0, MAX_ROWS), self.cols_axis().at((ch.x + ch.w) / 1.0, MAX_COLS));
+                    b = Some(b.map_or((r, c), |(br, bc)| (br.max(r), bc.max(c))));
+                }
+                b.map(|(r, c)| Range { r1: 0, c1: 0, r2: r, c2: c })
+            };
+            let Some(range) = range else { continue };
+            let cols = self.cols_axis();
+            let rows = self.rows_axis();
+            let head = if o.headings { vec2(40.0, 20.0) } else { vec2(0.0, 0.0) };
+            let total = vec2(cols.pos(range.c2 + 1) - cols.pos(range.c1), rows.pos(range.r2 + 1) - rows.pos(range.r1)) + head;
+            let scale = match o.fit {
+                Fit::None => 1.0,
+                Fit::Sheet => (avail.x / total.x).min(avail.y / total.y).min(1.0),
+                Fit::Columns => (avail.x / total.x).min(1.0),
+                Fit::Rows => (avail.y / total.y).min(1.0),
+            }
+            .max(0.1);
+            let room = avail / scale - head;
+            // break the range into bands that fit the page
+            let bands = |axis: &AxisSizes, a: u32, b: u32, room: f32| -> Vec<(u32, u32)> {
+                let mut out = Vec::new();
+                let mut start = a;
+                while start <= b {
+                    let mut end = start;
+                    while end < b && axis.pos(end + 2) - axis.pos(start) <= room {
+                        end += 1;
+                    }
+                    out.push((start, end));
+                    start = end + 1;
+                }
+                out
+            };
+            let cb = bands(&cols, range.c1, range.c2, room.x);
+            let rb = bands(&rows, range.r1, range.r2, room.y);
+            let cache = CondCache { stats: sh.cond_formats.iter().map(|cf| cond_stats(sh, cf)).collect() };
+            for &(c0, c1) in &cb {
+                for &(r0, r1) in &rb {
+                    let page = Rect::from_min_size(pos2(0.0, 0.0), paper / scale);
+                    let origin = pos2(mx / scale + head.x - cols.pos(c0), my / scale + head.y - rows.pos(r0));
+                    let g = Geo { origin, vp: Rect::ZERO, z: 1.0, hw: 0.0, hh: 0.0, fr: 0, fc: 0, fw: 0.0, fh: 0.0 };
+                    let body = Rect::from_min_max(
+                        pos2(origin.x + cols.pos(c0), origin.y + rows.pos(r0)),
+                        pos2(origin.x + cols.pos(c1 + 1), origin.y + rows.pos(r1 + 1)),
+                    );
+                    let grid = if o.gridlines { Color32::from_gray(200) } else { Color32::TRANSPARENT };
+                    let shapes = crate::pdf::record(ctx, page, |painter| {
+                        self.paint_region(&painter.with_clip_rect(body.expand(0.5)), &g, &cols, &rows, r0..=r1, c0..=c1, &cache, grid);
+                        if o.gridlines {
+                            painter.rect_stroke(body, 0.0, stroke(1.0, grid), egui::StrokeKind::Middle);
+                        }
+                        if o.headings {
+                            let font = FontId::proportional(10.0);
+                            let hs = stroke(1.0, Color32::from_gray(170));
+                            for c in c0..=c1 {
+                                let r = Rect::from_min_max(pos2(origin.x + cols.pos(c), body.top() - head.y), pos2(origin.x + cols.pos(c + 1), body.top()));
+                                painter.rect(r, 0.0, Color32::from_gray(242), hs, egui::StrokeKind::Middle);
+                                painter.text(r.center(), Align2::CENTER_CENTER, col_name(c), font.clone(), Color32::from_gray(60));
+                            }
+                            for rw in r0..=r1 {
+                                let r = Rect::from_min_max(pos2(body.left() - head.x, origin.y + rows.pos(rw)), pos2(body.left(), origin.y + rows.pos(rw + 1)));
+                                painter.rect(r, 0.0, Color32::from_gray(242), hs, egui::StrokeKind::Middle);
+                                painter.text(r.center(), Align2::CENTER_CENTER, (rw + 1).to_string(), font.clone(), Color32::from_gray(60));
+                            }
+                        }
+                        if o.scope != SheetScope::Selection {
+                            for ch in &sh.charts {
+                                let r = Rect::from_min_size(origin + vec2(ch.x, ch.y), vec2(ch.w, ch.h));
+                                if !r.intersects(body) {
+                                    continue;
+                                }
+                                let cp = painter.with_clip_rect(body.expand(0.5));
+                                cp.rect_filled(r, 0.0, Color32::WHITE);
+                                cp.rect_stroke(r, 0.0, stroke(1.0, Color32::from_gray(190)), egui::StrokeKind::Inside);
+                                let (cats, series) = chart_data(&self.wb, s, ch.source, ch.series_in_rows);
+                                let chart = charts::Chart {
+                                    kind: chart_kind(ch.kind),
+                                    title: &ch.title,
+                                    categories: &cats,
+                                    series: &series,
+                                    legend: series.len() > 1 || ch.kind == ChartKind::Pie,
+                                    colors: &charts::DEFAULT_COLORS,
+                                    text: Color32::from_gray(60),
+                                    grid: Color32::from_gray(225),
+                                    background: None,
+                                };
+                                charts::paint(&cp, r, &chart, 1.0);
+                            }
+                        }
+                    });
+                    out.push(crate::pdf::Page { size: paper * (72.0 / 96.0), area: page, shapes });
+                }
+            }
+        }
+        self.wb.active = keep;
+        out
+    }
+}

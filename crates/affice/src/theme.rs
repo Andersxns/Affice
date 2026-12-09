@@ -118,24 +118,31 @@ macro_rules! font {
     };
 }
 
+/// The bundled font files, by family name.
+pub const FONT_FILES: &[(&str, &[u8])] = &[
+    ("Inter", font!("Inter-Regular.otf")),
+    ("Inter Bold", font!("Inter-SemiBold.otf")),
+    ("Carlito", font!("Carlito-Regular.ttf")),
+    ("Carlito Bold", font!("Carlito-Bold.ttf")),
+    ("Carlito Italic", font!("Carlito-Italic.ttf")),
+    ("Carlito Bold Italic", font!("Carlito-BoldItalic.ttf")),
+    ("Caladea", font!("Caladea-Regular.ttf")),
+    ("Caladea Bold", font!("Caladea-Bold.ttf")),
+    ("Caladea Italic", font!("Caladea-Italic.ttf")),
+    ("Caladea Bold Italic", font!("Caladea-BoldItalic.ttf")),
+    ("Mono", font!("LiberationMono-Regular.ttf")),
+    ("DejaVu", font!("DejaVuSans.ttf")),
+];
+
 /// Font families available to documents. Bold and italic faces are separate families.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut defs = FontDefinitions::default();
     let mut add = |name: &str, bytes: &'static [u8]| {
         defs.font_data.insert(name.to_string(), Arc::new(FontData::from_static(bytes)));
     };
-    add("Inter", font!("Inter-Regular.otf"));
-    add("Inter Bold", font!("Inter-SemiBold.otf"));
-    add("Carlito", font!("Carlito-Regular.ttf"));
-    add("Carlito Bold", font!("Carlito-Bold.ttf"));
-    add("Carlito Italic", font!("Carlito-Italic.ttf"));
-    add("Carlito Bold Italic", font!("Carlito-BoldItalic.ttf"));
-    add("Caladea", font!("Caladea-Regular.ttf"));
-    add("Caladea Bold", font!("Caladea-Bold.ttf"));
-    add("Caladea Italic", font!("Caladea-Italic.ttf"));
-    add("Caladea Bold Italic", font!("Caladea-BoldItalic.ttf"));
-    add("Mono", font!("LiberationMono-Regular.ttf"));
-    add("DejaVu", font!("DejaVuSans.ttf"));
+    for (name, bytes) in FONT_FILES {
+        add(name, bytes);
+    }
 
     let fallback = ["DejaVu", "emoji-icon-font", "NotoEmoji-Regular"];
     let fam = |first: &str| -> Vec<String> { std::iter::once(first.to_string()).chain(fallback.iter().map(|s| s.to_string())).collect() };

@@ -100,6 +100,18 @@ pub enum Icon {
     Star,
     StatusBar,
     Fill,
+    Print,
+    Pdf,
+    FormatPainter,
+    Toc,
+    Spelling,
+    FormatTable,
+    ShowFormulas,
+    TextToColumns,
+    SlideSorter,
+    Presenter,
+    Footnote,
+    Validation,
     Glyph(&'static str),
 }
 
@@ -697,6 +709,74 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, p: &Palette, enabled: bo
             pen.poly(&[(3.0, 6.0), (8.0, 1.5), (13.0, 6.5), (8.0, 11.5)], bg);
             pen.line(&[(3.0, 6.0), (8.0, 1.5), (13.0, 6.5), (8.0, 11.5), (3.0, 6.0)], fg);
             pen.poly(&[(13.0, 7.0), (14.5, 10.0), (11.5, 10.0)], ac);
+        }
+        Icon::Print => {
+            pen.rect(4.0, 1.5, 8.0, 4.0, Some(pen.bg), Some(fg));
+            pen.rect(1.5, 5.5, 13.0, 6.0, Some(pen.bg), Some(fg));
+            pen.fill(11.5, 7.0, 1.5, 1.2, ac);
+            pen.rect(4.0, 9.5, 8.0, 5.0, Some(pen.bg), Some(fg));
+            pen.text_lines(5.5, 10.5, &[11.5, 13.0], fg);
+        }
+        Icon::Pdf => {
+            pen.page(2.0, 1.0, 11.0, 14.0);
+            pen.fill(0.5, 7.5, 11.0, 5.0, ac);
+            pen.text(6.0, 10.0, "PDF", 4.2, Color32::WHITE, true);
+        }
+        Icon::FormatPainter => {
+            pen.rect(2.0, 1.5, 11.0, 4.5, Some(ac), Some(fg));
+            pen.line(&[(13.0, 3.75), (14.5, 3.75), (14.5, 8.0), (8.0, 8.0), (8.0, 10.0)], fg);
+            pen.rect(6.8, 10.0, 2.4, 5.0, Some(fg), None);
+        }
+        Icon::Toc => {
+            pen.page(2.0, 1.0, 12.0, 14.0);
+            for (i, y) in [4.5f32, 7.5, 10.5].iter().enumerate() {
+                let x0 = if i == 1 { 5.5 } else { 4.0 };
+                pen.hl(x0, 9.0, *y, fg);
+                pen.fill(10.5, *y - 0.5, 1.5, 1.0, ac);
+            }
+        }
+        Icon::Spelling => {
+            pen.text(6.0, 5.0, "ABC", 6.0, fg, true);
+            pen.thick(&[(4.0, 11.0), (7.0, 14.0), (13.5, 7.5)], ac, 1.8);
+        }
+        Icon::FormatTable => {
+            pen.grid(1.5, 2.5, 13.0, 11.0, 3, 4);
+            pen.fill(2.0, 3.0, 12.0, 2.25, ac);
+            pen.fill(2.0, 8.5, 12.0, 2.25, ac.gamma_multiply(0.35));
+        }
+        Icon::ShowFormulas => {
+            pen.rect(1.5, 2.5, 13.0, 11.0, Some(pen.bg), Some(fg));
+            pen.text(8.0, 8.0, "fx", 8.0, ac, true);
+        }
+        Icon::TextToColumns => {
+            pen.rect(1.5, 2.5, 5.0, 11.0, Some(pen.bg), Some(fg));
+            pen.rect(9.5, 2.5, 5.0, 11.0, Some(pen.bg), Some(fg));
+            pen.thick(&[(5.5, 8.0), (10.0, 8.0)], ac, 1.6);
+            pen.arrow_head(10.5, 8.0, (1.0, 0.0), ac);
+        }
+        Icon::SlideSorter => {
+            for (x, y) in [(1.0, 2.0), (8.5, 2.0), (1.0, 9.0), (8.5, 9.0)] {
+                pen.slide(x, y, 6.5, 5.0);
+            }
+        }
+        Icon::Presenter => {
+            pen.rect(1.0, 2.0, 14.0, 9.5, Some(pen.bg), Some(fg));
+            pen.slide(2.5, 3.5, 7.0, 5.0);
+            pen.text_lines(10.5, 13.5, &[4.5, 6.5, 8.5], fg);
+            pen.hl(5.0, 11.0, 14.0, fg);
+            pen.line(&[(8.0, 11.5), (8.0, 14.0)], fg);
+        }
+        Icon::Footnote => {
+            pen.page(2.0, 1.0, 12.0, 14.0);
+            pen.text_lines(4.0, 11.0, &[4.0, 6.0], fg);
+            pen.text(11.5, 4.5, "1", 4.5, ac, true);
+            pen.hl(4.0, 7.0, 10.5, fg);
+            pen.text_lines(4.0, 11.0, &[12.5], ac);
+        }
+        Icon::Validation => {
+            pen.grid(1.5, 2.5, 13.0, 11.0, 2, 3);
+            pen.circle(11.0, 11.0, 3.6, Some(ac), None);
+            pen.thick(&[(9.4, 11.0), (10.6, 12.2), (12.7, 9.8)], Color32::WHITE, 1.2);
         }
         Icon::Glyph(t) => {
             let size = if t.chars().count() > 2 { 7.0 } else { 10.0 };

@@ -3,10 +3,11 @@
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct ImageCache {
-    map: HashMap<u64, (Option<TextureHandle>, u64)>,
+    map: HashMap<u64, (Option<TextureHandle>, u64, Arc<[u8]>)>,
     frame: u64,
 }
 
@@ -34,7 +35,7 @@ impl ImageCache {
     pub fn tick(&mut self) {
         self.frame += 1;
         let f = self.frame;
-        self.map.retain(|_, (_, last)| f - *last < 600);
+        self.map.retain(|_, (_, last, _)| f - *last < 600);
     }
 
     pub fn get(&mut self, ctx: &egui::Context, data: &[u8]) -> Option<TextureHandle> {
@@ -45,9 +46,16 @@ impl ImageCache {
         let frame = self.frame;
         let entry = self.map.entry(key).or_insert_with(|| {
             let tex = decode(data).map(|img| ctx.load_texture(format!("img-{key:x}"), img, TextureOptions::LINEAR));
-            (tex, frame)
+            (tex, frame, Arc::from(data))
         });
         entry.1 = frame;
         entry.0.clone()
+    }
+}
+
+impl ImageCache {
+    /// The encoded bytes behind a texture this cache made (used when exporting to PDF).
+    pub fn bytes_of(&self, id: egui::TextureId) -> Option<Arc<[u8]>> {
+        self.map.values().find(|(t, _, _)| t.as_ref().is_some_and(|t| t.id() == id)).map(|(_, _, b)| b.clone())
     }
 }

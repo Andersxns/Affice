@@ -1911,3 +1911,100 @@ impl SlidesTab {
 pub(super) fn m_themes() -> Vec<affice_slides::model::Theme> {
     affice_slides::model::Theme::builtin()
 }
+
+// ------------------------------------------------------------ printing
+
+impl SlidesTab {
+    /// Records the slides as pages: one slide per page, notes pages, or handouts.
+    pub fn print_pages(&self, ctx: &egui::Context, images: &mut ImageCache, o: &crate::pdf::PrintOptions) -> Vec<crate::pdf::Page> {
+        use crate::pdf::{Page, SlideLayout};
+        let pres = &self.pres;
+        let shown: Vec<usize> = (0..pres.slides.len()).filter(|&i| !pres.slides[i].hidden).collect();
+        let slide_size = vec2(pres.width, pres.height);
+        let paper = o.paper.size(o.landscape && o.slides == SlideLayout::Full) * (96.0 / 72.0);
+        let mut out = Vec::new();
+        let paint = |painter: &egui::Painter, images: &mut ImageCache, i: usize, r: Rect| {
+            let mut rc = Rc { pres, images, ctx, mode: Mode::Show };
+            render::paint_slide(painter, &mut rc, &pres.slides[i], i + 1, r, &|_| Some(Fx::default()));
+        };
+        match o.slides {
+            SlideLayout::Full => {
+                for &i in &shown {
+                    let r = Rect::from_min_size(pos2(0.0, 0.0), slide_size);
+                    let shapes = crate::pdf::record(ctx, r, |p| paint(p, images, i, r));
+                    out.push(Page { size: slide_size * 0.75, area: r, shapes });
+                }
+            }
+            SlideLayout::Notes => {
+                for &i in &shown {
+                    let page = Rect::from_min_size(pos2(0.0, 0.0), paper);
+                    let m = 72.0;
+                    let w = paper.x - 2.0 * m;
+                    let h = w * slide_size.y / slide_size.x;
+                    let sr = Rect::from_min_size(pos2(m, m), vec2(w, h));
+                    let shapes = crate::pdf::record(ctx, page, |p| {
+                        paint(p, images, i, sr);
+                        p.rect_stroke(sr, 0.0, stroke(1.0, Color32::from_gray(160)), egui::StrokeKind::Outside);
+                        let notes = &pres.slides[i].notes;
+                        let g = p.layout(notes.clone(), egui::FontId::new(16.0, crate::theme::family("Carlito", false, false).0), Color32::from_gray(30), w);
+                        p.galley(pos2(m, sr.bottom() + 36.0), g, Color32::from_gray(30));
+                        p.text(
+                            pos2(paper.x / 2.0, paper.y - m / 2.0),
+                            Align2::CENTER_CENTER,
+                            format!("{}", i + 1),
+                            egui::FontId::new(12.0, crate::theme::family("Carlito", false, false).0),
+                            Color32::from_gray(90),
+                        );
+                    });
+                    out.push(Page { size: paper * 0.75, area: page, shapes });
+                }
+            }
+            SlideLayout::Handouts(n) => {
+                let (cols, rows, lines) = match n {
+                    1 => (1, 1, false),
+                    2 => (1, 2, false),
+                    3 => (1, 3, true),
+                    4 => (2, 2, false),
+                    9 => (3, 3, false),
+                    _ => (2, 3, false),
+                };
+                let m = 54.0;
+                let gap = 24.0;
+                let page = Rect::from_min_size(pos2(0.0, 0.0), paper);
+                let area_w = if lines { (paper.x - 2.0 * m) * 0.5 } else { paper.x - 2.0 * m };
+                let cell = vec2((area_w - gap * (cols - 1) as f32) / cols as f32, (paper.y - 2.0 * m - gap * (rows - 1) as f32) / rows as f32);
+                let k = (cell.x / slide_size.x).min(cell.y / slide_size.y);
+                let ss = slide_size * k;
+                for (pi, chunk) in shown.chunks(cols * rows).enumerate() {
+                    let shapes = crate::pdf::record(ctx, page, |p| {
+                        for (j, &i) in chunk.iter().enumerate() {
+                            let (cx, cy) = (j % cols, j / cols);
+                            let cell_min = pos2(m + cx as f32 * (cell.x + gap), m + cy as f32 * (cell.y + gap));
+                            let r = Rect::from_center_size(cell_min + cell / 2.0, ss);
+                            let r = if lines { r.translate(vec2(cell_min.x - r.left(), 0.0)) } else { r };
+                            paint(p, images, i, r);
+                            p.rect_stroke(r, 0.0, stroke(1.0, Color32::from_gray(160)), egui::StrokeKind::Outside);
+                            if lines {
+                                let x0 = r.right() + gap;
+                                let mut y = r.top() + 12.0;
+                                while y < r.bottom() {
+                                    p.hline(x0..=paper.x - m, y, stroke(0.75, Color32::from_gray(170)));
+                                    y += 22.0;
+                                }
+                            }
+                        }
+                        p.text(
+                            pos2(paper.x - m, paper.y - m / 2.0),
+                            Align2::RIGHT_CENTER,
+                            format!("{}", pi + 1),
+                            egui::FontId::new(11.0, crate::theme::family("Carlito", false, false).0),
+                            Color32::from_gray(90),
+                        );
+                    });
+                    out.push(Page { size: paper * 0.75, area: page, shapes });
+                }
+            }
+        }
+        out
+    }
+}
