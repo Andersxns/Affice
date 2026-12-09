@@ -483,6 +483,11 @@ impl SlidesTab {
                 self.start_show(&ctx, self.cur);
             }
         });
+        group(ui, "Monitors", |ui| {
+            if big_toggle(ui, self.use_presenter, Icon::Presenter, "Presenter View", "Present with the next slide, notes and a timer (Alt+F5)").clicked() {
+                self.use_presenter = !self.use_presenter;
+            }
+        });
         group(ui, "Set Up", |ui| {
             let hidden = self.slide().hidden;
             if big_toggle(ui, hidden, Icon::Hide, "Hide Slide", "Skip this slide in the slide show").clicked() {
@@ -493,6 +498,17 @@ impl SlidesTab {
     }
 
     fn rb_view(&mut self, ui: &mut Ui) {
+        group(ui, "Presentation Views", |ui| {
+            if big_toggle(ui, !self.sorter, Icon::Present, "Normal", "Edit one slide at a time").clicked() {
+                self.sorter = false;
+                self.focus_next = true;
+            }
+            if big_toggle(ui, self.sorter, Icon::SlideSorter, "Slide Sorter", "See every slide at once to reorder them").clicked() {
+                self.finish_edit();
+                self.sel.clear();
+                self.sorter = true;
+            }
+        });
         group(ui, "Show", |ui| {
             if big_toggle(ui, self.show_notes, Icon::Notes, "Notes", "Show the speaker notes under the slide").clicked() {
                 self.show_notes = !self.show_notes;

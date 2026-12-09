@@ -42,6 +42,8 @@ Affice opens on a Home screen: new blank files, templates (a letter, report, mee
 - Bulleted, numbered and checklist lists with nesting
 - Tables (insert and delete rows and columns, header row), pictures with resizing, links, symbols, horizontal lines and the date
 - Find and replace, word count, change case, and an outline of your headings in the side panel
+- Spell checking as you type (red underlines, suggestions on right-click) and a Spelling pane (<kbd>F7</kbd>), with your own dictionary
+- A table of contents built from your headings (**References → Table of Contents**), updated with one click
 
 ### Sheets
 
@@ -53,6 +55,8 @@ Affice opens on a Home screen: new blank files, templates (a letter, report, mee
 - Fonts, colours, fill, borders, alignment, wrapping and merged cells
 - Insert, delete, hide and resize rows and columns; freeze panes; several sheets per workbook
 - Sort, conditional formatting (value rules, data bars and colour scales), cell notes and Go To
+- Filters on a header row (**Data → Filter**, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>) with sorting and value lists, **Format as Table** and **Cell Styles**
+- **Text to Columns**, and **Show Formulas** (<kbd>Ctrl</kbd>+<kbd>`</kbd>)
 - Charts (column, bar, line, area, pie, scatter) built from the selection
 - Sum, average, minimum, maximum and count of the selection in the status bar
 
@@ -60,25 +64,28 @@ Affice opens on a Home screen: new blank files, templates (a letter, report, mee
 
 <img src="docs/screenshots/slides.png" alt="Affice Slides" width="820">
 
-- Slide layouts, a slide list you can reorder by dragging, and speaker notes
+- Slide layouts, a slide list you can reorder by dragging, speaker notes, and a Slide Sorter view (**View → Slide Sorter**)
 - Text boxes with bullets, numbering and nesting; shapes, lines and arrows; pictures; tables and charts
 - Moving with snapping guides, resizing, rotating, flipping, grouping, aligning and ordering
 - Fill (solid or gradient), outline, dash style and opacity for shapes; slide backgrounds; footers and slide numbers
 - Slide shows (<kbd>F5</kbd> from the start, <kbd>Shift</kbd>+<kbd>F5</kbd> from the current slide) with transitions (fade, push, wipe, cover, zoom), entrance animations, automatic advance and a black screen (<kbd>B</kbd>)
+- Presenter View (<kbd>Alt</kbd>+<kbd>F5</kbd>, or **Slide Show → Presenter View**): the current and next slide, your notes and a timer
 
 ### Everywhere
 
 - Light and dark themes and an interface scale under **Tools → Settings**
 - Undo and redo everywhere, optional autosave, and a list of recent files
+- **File → Print** (<kbd>Ctrl</kbd>+<kbd>P</kbd>) with a page preview, and PDF export with selectable text, for all three apps
+- Format Painter in all three apps (click to copy formatting once, double-click to keep it on)
 - Built-in fonts with the same metrics as Office's: Carlito for Calibri and Caladea for Cambria, so documents keep their line and page breaks
 
 ## File formats
 
 | | Opens | Saves and exports |
 | --- | --- | --- |
-| **Documents** | `.docx` `.docm` `.dotx` `.odt` `.ott` `.fodt` `.rtf` `.html` `.md` `.txt` `.afdoc` | `.docx` `.odt` `.rtf` `.html` `.md` `.txt` `.afdoc` |
-| **Sheets** | `.xlsx` `.xlsm` `.ods` `.ots` `.fods` `.csv` `.tsv` `.afsheet`, and the values of `.xls` and `.xlsb` | `.xlsx` `.ods` `.csv` `.tsv` `.html` `.md` `.json` `.afsheet` |
-| **Slides** | `.pptx` `.pptm` `.potx` `.ppsx` `.odp` `.otp` `.fodp` `.afslides` | `.pptx` `.odp` `.afslides`, and an outline as `.txt` |
+| **Documents** | `.docx` `.docm` `.dotx` `.odt` `.ott` `.fodt` `.rtf` `.html` `.md` `.txt` `.afdoc` | `.docx` `.odt` `.rtf` `.html` `.md` `.txt` `.pdf` `.afdoc` |
+| **Sheets** | `.xlsx` `.xlsm` `.ods` `.ots` `.fods` `.csv` `.tsv` `.afsheet`, and the values of `.xls` and `.xlsb` | `.xlsx` `.ods` `.csv` `.tsv` `.html` `.md` `.json` `.pdf` `.afsheet` |
+| **Slides** | `.pptx` `.pptm` `.potx` `.ppsx` `.odp` `.otp` `.fodp` `.afslides` | `.pptx` `.odp` `.pdf` `.afslides`, and an outline as `.txt` |
 
 The `.afdoc`, `.afsheet` and `.afslides` formats are Affice's own files: compressed JSON that keeps every Affice feature exactly. Their layout is the Rust model types in `crates/affice-*/src/model.rs`. Files saved by Affice 1 in these formats don't open in Affice 2; save them as `.docx`, `.xlsx` or `.pptx` in Affice 1 first.
 
@@ -97,7 +104,10 @@ The `.afdoc`, `.afsheet` and `.afslides` formats are Affice's own files: compres
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Duplicate (Slides) |
 | <kbd>Ctrl</kbd>+<kbd>[</kbd> / <kbd>]</kbd> | Smaller and larger text (Slides) |
 | <kbd>F2</kbd>, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Edit the cell, fill the selection (Sheets) |
-| <kbd>F5</kbd>, <kbd>Shift</kbd>+<kbd>F5</kbd> | Slide show from the start or the current slide |
+| <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print and PDF export |
+| <kbd>F7</kbd> | Spelling (Documents) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>, <kbd>Ctrl</kbd>+<kbd>`</kbd> | Filter, show formulas (Sheets) |
+| <kbd>F5</kbd>, <kbd>Shift</kbd>+<kbd>F5</kbd>, <kbd>Alt</kbd>+<kbd>F5</kbd> | Slide show from the start, from the current slide, or in Presenter View |
 | <kbd>F11</kbd> | Full screen |
 | <kbd>Ctrl</kbd>+<kbd>F1</kbd> | Show or hide the ribbon (double-clicking a ribbon tab does the same) |
 | <kbd>Esc</kbd> | Leave the File view |

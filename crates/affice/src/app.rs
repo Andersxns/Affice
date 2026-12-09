@@ -940,7 +940,12 @@ impl AfficeApp {
                             ("Ctrl+Alt+1…3", "Heading 1–3 (documents)"),
                             ("F2", "Edit cell (spreadsheets)"),
                             ("Ctrl+Arrow", "Jump to edge of data (spreadsheets)"),
+                            ("Ctrl+P", "Print and PDF export"),
+                            ("F7", "Spelling (documents)"),
+                            ("Ctrl+Shift+L", "Filter (spreadsheets)"),
+                            ("Ctrl+`", "Show formulas (spreadsheets)"),
                             ("F5 / Shift+F5", "Slide show from start / current slide"),
+                            ("Alt+F5", "Presenter View"),
                             ("F11", "Full screen"),
                         ] {
                             ui.label(RichText::new(k).monospace());

@@ -1,7 +1,9 @@
 //! Presentation editor: state and editing operations. Drawing is in `render`, the UI in `view`.
 
+mod presenter;
 pub mod render;
 mod ribbon;
+mod sorter;
 pub mod view;
 
 use affice_slides::model::*;
@@ -66,6 +68,11 @@ pub struct Show {
     pub prev: Option<usize>,
     pub black: bool,
     pub last_move: f64,
+    /// Presenter View: current and next slide, notes and a timer, on this screen.
+    pub presenter: bool,
+    /// When the timer started, and when it was paused.
+    pub started: f64,
+    pub paused: Option<f64>,
 }
 
 pub struct SlidesTab {
@@ -92,6 +99,10 @@ pub struct SlidesTab {
     pub message: String,
     /// Format Painter: fill, outline and text format picked up from a shape, and whether it stays on.
     pub brush: Option<(SlideBrush, bool)>,
+    /// Slide Show > Use Presenter View.
+    pub use_presenter: bool,
+    /// View > Slide Sorter.
+    pub sorter: bool,
 }
 
 #[derive(Clone)]
@@ -347,6 +358,8 @@ impl SlidesTab {
             show_notes: true,
             message: String::new(),
             brush: None,
+            use_presenter: false,
+            sorter: false,
         }
     }
 

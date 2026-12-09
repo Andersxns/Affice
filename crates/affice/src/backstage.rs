@@ -316,6 +316,11 @@ pub fn show(ui: &mut Ui, page: &mut Page, settings: &mut Settings, file: Option<
                     sub(ui, "Fonts");
                     ui.label("Carlito, Caladea, Inter and Liberation Mono (SIL Open Font License), DejaVu Sans (Bitstream Vera license).");
                     ui.add_space(14.0);
+                    sub(ui, "Dictionary");
+                    ui.label(
+                        "English (United States) spelling dictionary derived from SCOWL by Kevin Atkinson and others (see assets/dict/LICENSE-en_US.txt).",
+                    );
+                    ui.add_space(14.0);
                     ui.label(
                         RichText::new(
                             "Affice is not affiliated with Microsoft. Microsoft Office, Word, Excel and PowerPoint are trademarks of Microsoft Corporation.",

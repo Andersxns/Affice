@@ -1,5 +1,6 @@
 //! Presentation editor UI: toolbar, menus, slide list, properties, canvas and the slide show.
 
+use super::presenter::{PvAction, PV_BG};
 use super::render::{self, Fx, Mode, Rc, PT};
 use super::*;
 use crate::doc::view::{dialog_buttons, modal};
@@ -168,6 +169,9 @@ impl SlidesTab {
 
     pub fn side_panels(&mut self, ctx: &egui::Context, images: &mut ImageCache) {
         let p = pal(ctx);
+        if self.sorter {
+            return;
+        }
         egui::SidePanel::left("slide-list")
             .resizable(true)
             .default_width(180.0)
@@ -932,6 +936,10 @@ impl SlidesTab {
     // ------------------------------------------------------------ canvas
 
     pub fn central(&mut self, ui: &mut Ui, images: &mut ImageCache) {
+        if self.sorter {
+            self.sorter_ui(ui, images);
+            return;
+        }
         let ctx = ui.ctx().clone();
         let p = pal(&ctx);
         let avail = ui.available_rect_before_wrap();
@@ -1603,6 +1611,10 @@ impl SlidesTab {
                     self.begin_text(Target::El(id), true);
                 }
             }
+            Key::F5 if m.alt => {
+                self.use_presenter = true;
+                self.start_show(ctx, self.cur);
+            }
             Key::F5 => {
                 let from = if m.shift { self.cur } else { 0 };
                 self.start_show(ctx, from);
@@ -1690,7 +1702,18 @@ impl SlidesTab {
             return;
         };
         let now = ctx.input(|i| i.time);
-        self.show = Some(Show { slide: first, step: 0, since: now, step_since: now, prev: None, black: false, last_move: now });
+        self.show = Some(Show {
+            slide: first,
+            step: 0,
+            since: now,
+            step_since: now,
+            prev: None,
+            black: false,
+            last_move: now,
+            presenter: self.use_presenter,
+            started: now,
+            paused: None,
+        });
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
     }
 
@@ -1754,11 +1777,25 @@ impl SlidesTab {
     pub fn show_ui(&mut self, ctx: &egui::Context, images: &mut ImageCache) {
         let now = ctx.input(|i| i.time);
         // input
-        let (next, prev, esc, home, end, black, moved) = ctx.input(|i| {
+        let presenter = self.show.as_ref().is_some_and(|s| s.presenter);
+        // the buttons of Presenter View act through the previous frame's choice
+        let pv: Option<PvAction> = ctx.data_mut(|d| {
+            let v = d.get_temp(egui::Id::new("pv-action"));
+            d.remove::<PvAction>(egui::Id::new("pv-action"));
+            v
+        });
+        let (mut next, mut prev, mut esc, home, end, mut black, moved) = ctx.input(|i| {
             let k = |key| i.key_pressed(key);
+            let clicks = !presenter;
             (
-                k(Key::ArrowRight) || k(Key::ArrowDown) || k(Key::Space) || k(Key::Enter) || k(Key::PageDown) || k(Key::N) || i.pointer.primary_clicked(),
-                k(Key::ArrowLeft) || k(Key::ArrowUp) || k(Key::Backspace) || k(Key::PageUp) || k(Key::P) || i.pointer.secondary_clicked(),
+                k(Key::ArrowRight)
+                    || k(Key::ArrowDown)
+                    || k(Key::Space)
+                    || k(Key::Enter)
+                    || k(Key::PageDown)
+                    || k(Key::N)
+                    || (clicks && i.pointer.primary_clicked()),
+                k(Key::ArrowLeft) || k(Key::ArrowUp) || k(Key::Backspace) || k(Key::PageUp) || k(Key::P) || (clicks && i.pointer.secondary_clicked()),
                 k(Key::Escape),
                 k(Key::Home),
                 k(Key::End),
@@ -1766,6 +1803,34 @@ impl SlidesTab {
                 i.pointer.delta().length() > 0.0,
             )
         });
+        match pv {
+            Some(PvAction::Next) => next = true,
+            Some(PvAction::Prev) => prev = true,
+            Some(PvAction::Black) => black = true,
+            Some(PvAction::End) => esc = true,
+            Some(PvAction::PauseTimer) => {
+                if let Some(s) = &mut self.show {
+                    match s.paused.take() {
+                        Some(p) => s.started += now - p,
+                        None => s.paused = Some(now),
+                    }
+                }
+            }
+            Some(PvAction::ResetTimer) => {
+                if let Some(s) = &mut self.show {
+                    s.started = now;
+                    if s.paused.is_some() {
+                        s.paused = Some(now);
+                    }
+                }
+            }
+            Some(PvAction::Swap) => {
+                if let Some(s) = &mut self.show {
+                    s.presenter = !s.presenter;
+                }
+            }
+            None => {}
+        }
         if esc {
             self.end_show(ctx);
             return;
@@ -1804,6 +1869,9 @@ impl SlidesTab {
         }
         let n = self.pres.slides.len();
         let (slide_i, step, since, step_since, prev, is_black, last_move) = (sh.slide, sh.step, sh.since, sh.step_since, sh.prev, sh.black, sh.last_move);
+        let presenter = sh.presenter;
+        let elapsed = sh.paused.unwrap_or(now) - sh.started;
+        let timer_paused = sh.paused.is_some();
         // auto-advance once everything on the slide is shown
         if slide_i < n {
             let s = &self.pres.slides[slide_i];
@@ -1820,8 +1888,16 @@ impl SlidesTab {
             }
         }
         let mut animating = false;
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ctx, |ui| {
-            let full = ui.max_rect();
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(if presenter { PV_BG } else { Color32::BLACK })).show(ctx, |ui| {
+            let full = if presenter {
+                let next_i = if slide_i < n && step < anim_groups(&self.pres.slides[slide_i]).len() { Some(slide_i) } else { self.next_visible(slide_i + 1) };
+                let cur = self.presenter_chrome(ui, images, slide_i, next_i, elapsed, timer_paused);
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                ui.painter().rect_filled(cur, 0.0, Color32::BLACK);
+                cur
+            } else {
+                ui.max_rect()
+            };
             if is_black {
                 return;
             }
@@ -1868,7 +1944,7 @@ impl SlidesTab {
             let tt = if prev.is_some() && tr.kind != TransitionKind::None { ((now - since) as f32 / tr.duration.max(0.01)).clamp(0.0, 1.0) } else { 1.0 };
             animating |= tt < 1.0;
             let te = ease(tt);
-            let painter = ui.painter().clone();
+            let painter = ui.painter().with_clip_rect(full);
             let mut rc = Rc { pres: &self.pres, images, ctx, mode: Mode::Show };
             if tt < 1.0 {
                 if let Some(pi) = prev.filter(|p| *p < n) {
@@ -1898,7 +1974,9 @@ impl SlidesTab {
                 TransitionKind::None => rect,
             };
             render::paint_slide(&p2, &mut rc, slide, slide_i + 1, cur_rect, &fx_for);
-            if now - last_move < 2.5 {
+            if presenter {
+                // nothing: Presenter View has its own counter
+            } else if now - last_move < 2.5 {
                 ui.painter().text(
                     full.right_bottom() - vec2(16.0, 14.0),
                     Align2::RIGHT_BOTTOM,
