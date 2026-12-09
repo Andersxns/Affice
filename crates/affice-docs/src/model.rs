@@ -409,6 +409,9 @@ pub struct Table {
     pub header: bool,
     #[serde(default = "yes")]
     pub borders: bool,
+    /// A table of contents made by References ▸ Table of Contents (rebuilt by Update Table).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub toc: bool,
 }
 
 fn yes() -> bool {
@@ -417,7 +420,13 @@ fn yes() -> bool {
 
 impl Table {
     pub fn new(rows: usize, cols: usize) -> Table {
-        Table { rows: (0..rows).map(|_| (0..cols).map(|_| TableCell::default()).collect()).collect(), col_widths: vec![], header: false, borders: true }
+        Table {
+            rows: (0..rows).map(|_| (0..cols).map(|_| TableCell::default()).collect()).collect(),
+            col_widths: vec![],
+            header: false,
+            borders: true,
+            toc: false,
+        }
     }
     pub fn cols(&self) -> usize {
         self.rows.iter().map(|r| r.len()).max().unwrap_or(0)

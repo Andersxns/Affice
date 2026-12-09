@@ -2,7 +2,9 @@
 
 pub mod layout;
 mod print;
+pub mod proof;
 pub mod ribbon;
+mod toc;
 pub mod view;
 
 use affice_docs::model::*;
@@ -49,6 +51,9 @@ pub struct Brush {
 
 pub struct DocTab {
     pub brush: Option<Brush>,
+    pub spell: proof::SpellState,
+    /// Heading levels the table of contents lists.
+    pub toc_depth: u8,
     pub doc: Document,
     pub path: Option<PathBuf>,
     pub dirty: bool,
@@ -79,6 +84,8 @@ impl DocTab {
         let refs = refs(&doc);
         DocTab {
             brush: None,
+            spell: proof::SpellState::new(),
+            toc_depth: 3,
             doc,
             path,
             dirty: false,

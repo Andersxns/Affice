@@ -21,6 +21,7 @@ pdf-writer = "0.15"
 subsetter = "0.2"
 ttf-parser = "0.25"
 flate2 = "1"
+spellbook = "0.4.2"
 
 [[bin]]
 name = "affice"

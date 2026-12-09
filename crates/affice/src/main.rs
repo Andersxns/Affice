@@ -13,6 +13,7 @@ mod ribbon;
 mod settings;
 mod sheet;
 mod slides;
+mod spell;
 mod templates;
 mod theme;
 mod widgets;

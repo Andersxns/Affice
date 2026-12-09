@@ -154,6 +154,7 @@ impl AfficeApp {
     pub fn new(cc: &eframe::CreationContext<'_>, files: Vec<PathBuf>) -> AfficeApp {
         let settings = Settings::load();
         theme::install_fonts(&cc.egui_ctx);
+        crate::spell::warm();
         theme::apply_style(&cc.egui_ctx, settings.dark);
         cc.egui_ctx.set_zoom_factor(settings.ui_scale.clamp(0.75, 2.0));
         let mut app = AfficeApp {
@@ -856,6 +857,11 @@ impl AfficeApp {
             self.save(self.active, true);
         } else if sc(Modifiers::COMMAND, Key::S) {
             self.save(self.active, false);
+        }
+        if sc(Modifiers::NONE, Key::F7) {
+            if let Tab::Doc(t) = &mut self.tabs[self.active] {
+                t.open_spelling();
+            }
         }
         if sc(Modifiers::COMMAND, Key::P) && self.active > 0 {
             self.backstage = Some(Page::Print);

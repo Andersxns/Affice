@@ -29,7 +29,7 @@ impl DocTab {
         self.zoom * PX_PER_PT
     }
 
-    fn layout_now(&mut self, ctx: &egui::Context) {
+    pub(super) fn layout_now(&mut self, ctx: &egui::Context) {
         let k = self.k();
         let stale = match &self.cache {
             Some((g, z, _)) => *g != self.generation || (*z - k).abs() > 1e-4,
@@ -41,7 +41,7 @@ impl DocTab {
         }
     }
 
-    fn lay(&self) -> &DocLayout {
+    pub(super) fn lay(&self) -> &DocLayout {
         &self.cache.as_ref().unwrap().2
     }
 
@@ -136,6 +136,7 @@ impl DocTab {
                     });
                 });
         }
+        self.spelling_pane(ctx);
         if self.show_outline {
             egui::SidePanel::left("doc-outline")
                 .resizable(true)
@@ -346,6 +347,10 @@ impl DocTab {
     pub fn canvas(&mut self, ui: &mut Ui, images: &mut ImageCache) {
         let ctx = ui.ctx().clone();
         self.layout_now(&ctx);
+        self.update_spelling();
+        if !crate::spell::ready() && self.spell.on {
+            ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        }
         let p = pal(&ctx);
         let (page_w, page_h, pages) = {
             let l = self.lay();
@@ -450,6 +455,7 @@ impl DocTab {
                 }
                 layout::paint_para(&painter, origin, pb, k);
             }
+            self.paint_spelling(&painter, origin, visible);
             // caret
             let focused = resp.has_focus();
             if let Some(cr) = l.caret(self.caret.p, self.caret.ch) {
@@ -468,6 +474,7 @@ impl DocTab {
                 }
             }
             self.handle_pointer(ui, &resp, origin, rect);
+            self.canvas_menu(&resp, origin);
             if self.brush.is_some() {
                 if resp.hovered() {
                     ctx.set_cursor_icon(CursorIcon::Crosshair);

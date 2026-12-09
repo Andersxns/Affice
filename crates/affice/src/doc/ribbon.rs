@@ -12,7 +12,7 @@ use eframe::egui::{self, vec2, Align2, FontId, RichText, Sense, Ui};
 
 impl DocTab {
     pub fn ribbon_tabs(&self) -> Vec<(&'static str, bool)> {
-        let mut v = vec![("Home", false), ("Insert", false), ("Design", false), ("Layout", false), ("Review", false), ("View", false)];
+        let mut v = vec![("Home", false), ("Insert", false), ("Design", false), ("Layout", false), ("References", false), ("Review", false), ("View", false)];
         if self.cur_cell().is_some() {
             v.push(("Table Layout", true));
         }
@@ -25,6 +25,7 @@ impl DocTab {
             "Insert" => self.rb_insert(ui),
             "Design" => self.rb_design(ui),
             "Layout" => self.rb_layout(ui),
+            "References" => self.rb_references(ui),
             "Review" => self.rb_review(ui),
             "View" => self.rb_view(ui),
             "Table Layout" => self.rb_table(ui),
@@ -469,8 +470,55 @@ impl DocTab {
         });
     }
 
+    fn rb_references(&mut self, ui: &mut Ui) {
+        group(ui, "Table of Contents", |ui| {
+            let has = self.has_toc();
+            big_menu(ui, Icon::Toc, "Table of Contents", "A list of the headings with their page numbers", |ui| {
+                for (depth, label) in [(1u8, "Headings 1"), (2, "Headings 1 and 2"), (3, "Headings 1 to 3 (standard)"), (4, "Headings 1 to 4")] {
+                    if ui.button(format!("{} table: {label}", if has { "Rebuild" } else { "Insert" })).clicked() {
+                        self.toc_depth = depth;
+                        self.insert_toc(ui.ctx(), depth);
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                if ui.add_enabled(has, egui::Button::new("Remove Table of Contents")).clicked() {
+                    self.remove_toc();
+                    ui.close();
+                }
+            });
+            stack(ui, |ui| {
+                if small_enabled(ui, has, Icon::Recalc, "Update Table", "Refresh the headings and page numbers").clicked() {
+                    let d = self.toc_depth;
+                    self.update_toc(ui.ctx(), d);
+                }
+            });
+        });
+        group(ui, "Captions", |ui| {
+            stack(ui, |ui| {
+                if small(ui, Icon::Picture, "Insert Caption", "Add a numbered caption below a figure or table").clicked() {
+                    let n = self.doc.blocks.iter().filter_map(|b| b.para()).filter(|p| p.text().starts_with("Figure ")).count() + 1;
+                    let mut p = Paragraph::new(&format!("Figure {n}: "));
+                    p.runs[0].fmt.italic = true;
+                    p.runs[0].fmt.size = Some(9.0);
+                    p.runs[0].fmt.color = Some(affice_core::Color::rgb(0x44, 0x54, 0x6a));
+                    self.insert_block(Block::Para(p));
+                    // the caret goes to the paragraph after the inserted one; step back into the caption
+                    if self.caret.p > 0 {
+                        self.caret.p -= 1;
+                        self.caret.ch = self.para_len(self.caret.p);
+                        self.anchor = self.caret;
+                    }
+                }
+            });
+        });
+    }
+
     fn rb_review(&mut self, ui: &mut Ui) {
         group(ui, "Proofing", |ui| {
+            if big(ui, Icon::Spelling, "Spelling", "Check the spelling of the document (F7)").clicked() {
+                self.open_spelling();
+            }
             if big(ui, Icon::Glyph("123"), "Word Count", "Count words, characters and paragraphs").clicked() {
                 self.dialog = Dialog::WordCount;
             }
