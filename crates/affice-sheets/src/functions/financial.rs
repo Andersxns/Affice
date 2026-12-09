@@ -21,7 +21,11 @@ fn fv(rate: f64, nper: f64, pmt: f64, pv: f64, typ: f64) -> f64 {
 fn ipmt(rate: f64, per: f64, nper: f64, pv: f64, f: f64, typ: f64) -> f64 {
     let p = pmt(rate, nper, pv, f, typ);
     let mut i = if per == 1.0 {
-        if typ == 1.0 { 0.0 } else { -pv }
+        if typ == 1.0 {
+            0.0
+        } else {
+            -pv
+        }
     } else if typ == 1.0 {
         fv(rate, per - 2.0, p, pv, 1.0) - p
     } else {
@@ -105,7 +109,9 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("RATE", 3, 6, |a| {
         let (nper, p, pv, f, typ, guess) = (n(a, 0)?, n(a, 1)?, n(a, 2)?, opt_n(a, 3, 0.0)?, opt_n(a, 4, 0.0)?, opt_n(a, 5, 0.1)?);
-        solve(|r| if r == 0.0 { pv + p * nper + f } else { pv * (1.0 + r).powf(nper) + p * (1.0 + r * typ) * ((1.0 + r).powf(nper) - 1.0) / r + f }, guess).map(Value::Num).ok_or(ErrorKind::Num)
+        solve(|r| if r == 0.0 { pv + p * nper + f } else { pv * (1.0 + r).powf(nper) + p * (1.0 + r * typ) * ((1.0 + r).powf(nper) - 1.0) / r + f }, guess)
+            .map(Value::Num)
+            .ok_or(ErrorKind::Num)
     });
     r.scalar("IPMT", 4, 6, |a| {
         let (rate, per, nper, pv) = (n(a, 0)?, n(a, 1)?, n(a, 2)?, n(a, 3)?);
@@ -179,14 +185,21 @@ pub fn register(r: &mut Registry) {
     r.raw("XIRR", 2, 3, |ev, a| match paired(&ev.array(&a[0]), &ev.array(&a[1])) {
         Ok((f, d)) if !d.is_empty() => {
             let guess = opt_num(ev, a, 2, 0.1).unwrap_or(0.1);
-            solve(|r| f.iter().zip(&d).map(|(c, t)| c / (1.0 + r).powf((t - d[0]) / 365.0)).sum(), guess).map(Value::Num).unwrap_or(Value::Err(ErrorKind::Num)).into()
+            solve(|r| f.iter().zip(&d).map(|(c, t)| c / (1.0 + r).powf((t - d[0]) / 365.0)).sum(), guess)
+                .map(Value::Num)
+                .unwrap_or(Value::Err(ErrorKind::Num))
+                .into()
         }
         Ok(_) => err(ErrorKind::Num),
         Err(e) => err(e),
     });
     r.scalar("SLN", 3, 3, |a| {
         let life = n(a, 2)?;
-        if life == 0.0 { Err(ErrorKind::Div0) } else { v((n(a, 0)? - n(a, 1)?) / life) }
+        if life == 0.0 {
+            Err(ErrorKind::Div0)
+        } else {
+            v((n(a, 0)? - n(a, 1)?) / life)
+        }
     });
     r.scalar("SYD", 4, 4, |a| {
         let (c, s, l, p) = (n(a, 0)?, n(a, 1)?, n(a, 2)?, n(a, 3)?);
@@ -228,19 +241,35 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("EFFECT", 2, 2, |a| {
         let (r, np) = (n(a, 0)?, n(a, 1)?.trunc());
-        if r <= 0.0 || np < 1.0 { Err(ErrorKind::Num) } else { v((1.0 + r / np).powf(np) - 1.0) }
+        if r <= 0.0 || np < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            v((1.0 + r / np).powf(np) - 1.0)
+        }
     });
     r.scalar("NOMINAL", 2, 2, |a| {
         let (r, np) = (n(a, 0)?, n(a, 1)?.trunc());
-        if r <= 0.0 || np < 1.0 { Err(ErrorKind::Num) } else { v(np * ((1.0 + r).powf(1.0 / np) - 1.0)) }
+        if r <= 0.0 || np < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            v(np * ((1.0 + r).powf(1.0 / np) - 1.0))
+        }
     });
     r.scalar("RRI", 3, 3, |a| {
         let (np, pv, fv) = (n(a, 0)?, n(a, 1)?, n(a, 2)?);
-        if np <= 0.0 || pv == 0.0 { Err(ErrorKind::Num) } else { v((fv / pv).powf(1.0 / np) - 1.0) }
+        if np <= 0.0 || pv == 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            v((fv / pv).powf(1.0 / np) - 1.0)
+        }
     });
     r.scalar("PDURATION", 3, 3, |a| {
         let (r, pv, fv) = (n(a, 0)?, n(a, 1)?, n(a, 2)?);
-        if r <= 0.0 || pv <= 0.0 || fv <= 0.0 { Err(ErrorKind::Num) } else { v((fv.ln() - pv.ln()) / (1.0 + r).ln()) }
+        if r <= 0.0 || pv <= 0.0 || fv <= 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            v((fv.ln() - pv.ln()) / (1.0 + r).ln())
+        }
     });
     r.scalar("ISPMT", 4, 4, |a| {
         let (r, per, np, pv) = (n(a, 0)?, n(a, 1)?, n(a, 2)?, n(a, 3)?);

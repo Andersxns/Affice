@@ -86,7 +86,11 @@ impl Range {
     }
     pub fn abs_a1(&self) -> String {
         let a = |r: u32, c: u32| format!("${}${}", col_name(c), r + 1);
-        if self.is_single() { a(self.r1, self.c1) } else { format!("{}:{}", a(self.r1, self.c1), a(self.r2, self.c2)) }
+        if self.is_single() {
+            a(self.r1, self.c1)
+        } else {
+            format!("{}:{}", a(self.r1, self.c1), a(self.r2, self.c2))
+        }
     }
     /// Parses "A1", "A1:B5", "A:C", "2:4" (no sheet prefix).
     pub fn parse(s: &str) -> Option<Range> {
@@ -142,7 +146,11 @@ pub fn quote_sheet(name: &str) -> String {
         && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
         && !name.chars().next().unwrap().is_ascii_digit()
         && CellAddr::parse(name).is_none();
-    if plain { name.to_string() } else { format!("'{}'", name.replace('\'', "''")) }
+    if plain {
+        name.to_string()
+    } else {
+        format!("'{}'", name.replace('\'', "''"))
+    }
 }
 
 #[cfg(test)]

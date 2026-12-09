@@ -372,7 +372,11 @@ impl SheetTab {
     pub fn paste(&mut self, text: &str, mode: PasteMode) {
         self.snapshot();
         let s = self.s();
-        let internal = self.clip.as_ref().filter(|(t, ..)| t.replace("\r\n", "\n").trim_end() == text.replace("\r\n", "\n").trim_end()).map(|(_, c, r, cut)| (c.clone(), *r, *cut));
+        let internal = self
+            .clip
+            .as_ref()
+            .filter(|(t, ..)| t.replace("\r\n", "\n").trim_end() == text.replace("\r\n", "\n").trim_end())
+            .map(|(_, c, r, cut)| (c.clone(), *r, *cut));
         let target = self.sel();
         let dest = match internal {
             Some((clip, src, cut)) => {
@@ -522,11 +526,17 @@ impl SheetTab {
         let cur = self.cur_style().num_fmt().to_string();
         let v = self.wb.sheets[self.s()].value(self.cur).as_num();
         let base = if cur == "General" {
-            let d = v.map(|n| {
-                let s = format!("{}", n);
-                s.split('.').nth(1).map(|f| f.len()).unwrap_or(0)
-            }).unwrap_or(0);
-            if d == 0 { "0".to_string() } else { format!("0.{}", "0".repeat(d)) }
+            let d = v
+                .map(|n| {
+                    let s = format!("{}", n);
+                    s.split('.').nth(1).map(|f| f.len()).unwrap_or(0)
+                })
+                .unwrap_or(0);
+            if d == 0 {
+                "0".to_string()
+            } else {
+                format!("0.{}", "0".repeat(d))
+            }
         } else {
             cur
         };
@@ -665,4 +675,3 @@ pub fn adjust_decimals(code: &str, delta: i32) -> String {
         format!("{int_part}.{}{suffix}", "0".repeat(n))
     }
 }
-

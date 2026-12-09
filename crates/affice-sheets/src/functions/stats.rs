@@ -116,20 +116,47 @@ pub fn register(r: &mut Registry) {
                 }
             }
         }
-        if v.is_empty() { err(ErrorKind::Div0) } else { Value::num(mean(&v)).into() }
+        if v.is_empty() {
+            err(ErrorKind::Div0)
+        } else {
+            Value::num(mean(&v)).into()
+        }
     });
     r.raw("AVERAGEIFS", 3, 255, |ev, a| {
         let sr = ev.array(&a[0]);
         match criteria_mask(ev, &a[1..], sr.rows, sr.cols) {
             Ok(m) => {
-                let v: Vec<f64> = sr.data.iter().zip(m).filter_map(|(x, k)| if k { if let Value::Num(n) = x { Some(*n) } else { None } } else { None }).collect();
-                if v.is_empty() { err(ErrorKind::Div0) } else { Value::num(mean(&v)).into() }
+                let v: Vec<f64> = sr
+                    .data
+                    .iter()
+                    .zip(m)
+                    .filter_map(|(x, k)| {
+                        if k {
+                            if let Value::Num(n) = x {
+                                Some(*n)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                if v.is_empty() {
+                    err(ErrorKind::Div0)
+                } else {
+                    Value::num(mean(&v)).into()
+                }
             }
             Err(e) => err(e),
         }
     });
-    r.raw("MAX", 1, 255, |ev, a| nums_or(ev, a, |v| Some(v.iter().cloned().fold(f64::NEG_INFINITY, f64::max)).map(|x| if x.is_finite() { x } else { 0.0 }), ErrorKind::Num));
-    r.raw("MIN", 1, 255, |ev, a| nums_or(ev, a, |v| Some(v.iter().cloned().fold(f64::INFINITY, f64::min)).map(|x| if x.is_finite() { x } else { 0.0 }), ErrorKind::Num));
+    r.raw("MAX", 1, 255, |ev, a| {
+        nums_or(ev, a, |v| Some(v.iter().cloned().fold(f64::NEG_INFINITY, f64::max)).map(|x| if x.is_finite() { x } else { 0.0 }), ErrorKind::Num)
+    });
+    r.raw("MIN", 1, 255, |ev, a| {
+        nums_or(ev, a, |v| Some(v.iter().cloned().fold(f64::INFINITY, f64::min)).map(|x| if x.is_finite() { x } else { 0.0 }), ErrorKind::Num)
+    });
     r.raw("MAXA", 1, 255, |ev, a| match numbers_a(ev, a) {
         Ok(v) => Value::num(if v.is_empty() { 0.0 } else { v.iter().cloned().fold(f64::NEG_INFINITY, f64::max) }).into(),
         Err(e) => err(e),
@@ -152,7 +179,11 @@ pub fn register(r: &mut Registry) {
     r.raw("MODE.MULT", 1, 255, |ev, a| match numbers(ev, a) {
         Ok(v) => {
             let m = modes(&v);
-            if m.is_empty() { err(ErrorKind::NA) } else { Value::from(Array::column(m.into_iter().map(Value::Num).collect())).into() }
+            if m.is_empty() {
+                err(ErrorKind::NA)
+            } else {
+                Value::from(Array::column(m.into_iter().map(Value::Num).collect())).into()
+            }
         }
         Err(e) => err(e),
     });
@@ -220,15 +251,17 @@ pub fn register(r: &mut Registry) {
     r.raw("RSQ", 2, 2, |ev, a| pair(ev, a, |x, y| correl(y, x).map(|c| c * c)));
     r.raw("SLOPE", 2, 2, |ev, a| pair(ev, a, |y, x| linreg(x, y).map(|r| r.0)));
     r.raw("INTERCEPT", 2, 2, |ev, a| pair(ev, a, |y, x| linreg(x, y).map(|r| r.1)));
-    r.raw("STEYX", 2, 2, |ev, a| pair(ev, a, |y, x| {
-        let (m, b) = linreg(x, y)?;
-        let n = x.len() as f64;
-        if n < 3.0 {
-            return None;
-        }
-        let sse: f64 = x.iter().zip(y).map(|(xi, yi)| (yi - (m * xi + b)).powi(2)).sum();
-        Some((sse / (n - 2.0)).sqrt())
-    }));
+    r.raw("STEYX", 2, 2, |ev, a| {
+        pair(ev, a, |y, x| {
+            let (m, b) = linreg(x, y)?;
+            let n = x.len() as f64;
+            if n < 3.0 {
+                return None;
+            }
+            let sse: f64 = x.iter().zip(y).map(|(xi, yi)| (yi - (m * xi + b)).powi(2)).sum();
+            Some((sse / (n - 2.0)).sqrt())
+        })
+    });
     r.raw("COVARIANCE.P", 2, 2, |ev, a| pair(ev, a, |x, y| covar(x, y, false)));
     r.alias("COVAR", "COVARIANCE.P");
     r.raw("COVARIANCE.S", 2, 2, |ev, a| pair(ev, a, |x, y| covar(x, y, true)));
@@ -242,11 +275,20 @@ pub fn register(r: &mut Registry) {
     r.alias("FORECAST", "FORECAST.LINEAR");
     r.raw("TREND", 1, 3, |ev, a| {
         let ys = ev.array(&a[0]);
-        let xs = if a.len() > 1 && a[1] != Expr::Missing { ev.array(&a[1]) } else { Array::new(ys.rows, ys.cols, (1..=ys.data.len()).map(|i| Value::Num(i as f64)).collect()) };
+        let xs = if a.len() > 1 && a[1] != Expr::Missing {
+            ev.array(&a[1])
+        } else {
+            Array::new(ys.rows, ys.cols, (1..=ys.data.len()).map(|i| Value::Num(i as f64)).collect())
+        };
         let new = if a.len() > 2 { ev.array(&a[2]) } else { xs.clone() };
         match paired(&ys, &xs) {
             Ok((y, x)) => match linreg(&x, &y) {
-                Some((m, b)) => Value::from(Array::new(new.rows, new.cols, new.data.iter().map(|v| v.to_num().map(|x| Value::num(m * x + b)).unwrap_or(Value::Err(ErrorKind::Value))).collect())).into(),
+                Some((m, b)) => Value::from(Array::new(
+                    new.rows,
+                    new.cols,
+                    new.data.iter().map(|v| v.to_num().map(|x| Value::num(m * x + b)).unwrap_or(Value::Err(ErrorKind::Value))).collect(),
+                ))
+                .into(),
                 None => err(ErrorKind::Div0),
             },
             Err(e) => err(e),
@@ -263,29 +305,85 @@ pub fn register(r: &mut Registry) {
             Err(e) => err(e),
         }
     });
-    r.raw("GEOMEAN", 1, 255, |ev, a| nums_or(ev, a, |v| if v.is_empty() || v.iter().any(|x| *x <= 0.0) { None } else { Some((v.iter().map(|x| x.ln()).sum::<f64>() / v.len() as f64).exp()) }, ErrorKind::Num));
-    r.raw("HARMEAN", 1, 255, |ev, a| nums_or(ev, a, |v| if v.is_empty() || v.iter().any(|x| *x <= 0.0) { None } else { Some(v.len() as f64 / v.iter().map(|x| 1.0 / x).sum::<f64>()) }, ErrorKind::Num));
-    r.raw("AVEDEV", 1, 255, |ev, a| nums_or(ev, a, |v| if v.is_empty() { None } else { let m = mean(v); Some(v.iter().map(|x| (x - m).abs()).sum::<f64>() / v.len() as f64) }, ErrorKind::Num));
-    r.raw("DEVSQ", 1, 255, |ev, a| nums_or(ev, a, |v| if v.is_empty() { Some(0.0) } else { let m = mean(v); Some(v.iter().map(|x| (x - m).powi(2)).sum()) }, ErrorKind::Num));
-    r.raw("SKEW", 1, 255, |ev, a| nums_or(ev, a, |v| {
-        let n = v.len() as f64;
-        let s = variance(v, true)?.sqrt();
-        if n < 3.0 || s == 0.0 {
-            return None;
-        }
-        let m = mean(v);
-        Some(n / ((n - 1.0) * (n - 2.0)) * v.iter().map(|x| ((x - m) / s).powi(3)).sum::<f64>())
-    }, ErrorKind::Div0));
-    r.raw("KURT", 1, 255, |ev, a| nums_or(ev, a, |v| {
-        let n = v.len() as f64;
-        let s = variance(v, true)?.sqrt();
-        if n < 4.0 || s == 0.0 {
-            return None;
-        }
-        let m = mean(v);
-        let sum4: f64 = v.iter().map(|x| ((x - m) / s).powi(4)).sum();
-        Some(n * (n + 1.0) / ((n - 1.0) * (n - 2.0) * (n - 3.0)) * sum4 - 3.0 * (n - 1.0).powi(2) / ((n - 2.0) * (n - 3.0)))
-    }, ErrorKind::Div0));
+    r.raw("GEOMEAN", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| if v.is_empty() || v.iter().any(|x| *x <= 0.0) { None } else { Some((v.iter().map(|x| x.ln()).sum::<f64>() / v.len() as f64).exp()) },
+            ErrorKind::Num,
+        )
+    });
+    r.raw("HARMEAN", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| if v.is_empty() || v.iter().any(|x| *x <= 0.0) { None } else { Some(v.len() as f64 / v.iter().map(|x| 1.0 / x).sum::<f64>()) },
+            ErrorKind::Num,
+        )
+    });
+    r.raw("AVEDEV", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| {
+                if v.is_empty() {
+                    None
+                } else {
+                    let m = mean(v);
+                    Some(v.iter().map(|x| (x - m).abs()).sum::<f64>() / v.len() as f64)
+                }
+            },
+            ErrorKind::Num,
+        )
+    });
+    r.raw("DEVSQ", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| {
+                if v.is_empty() {
+                    Some(0.0)
+                } else {
+                    let m = mean(v);
+                    Some(v.iter().map(|x| (x - m).powi(2)).sum())
+                }
+            },
+            ErrorKind::Num,
+        )
+    });
+    r.raw("SKEW", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| {
+                let n = v.len() as f64;
+                let s = variance(v, true)?.sqrt();
+                if n < 3.0 || s == 0.0 {
+                    return None;
+                }
+                let m = mean(v);
+                Some(n / ((n - 1.0) * (n - 2.0)) * v.iter().map(|x| ((x - m) / s).powi(3)).sum::<f64>())
+            },
+            ErrorKind::Div0,
+        )
+    });
+    r.raw("KURT", 1, 255, |ev, a| {
+        nums_or(
+            ev,
+            a,
+            |v| {
+                let n = v.len() as f64;
+                let s = variance(v, true)?.sqrt();
+                if n < 4.0 || s == 0.0 {
+                    return None;
+                }
+                let m = mean(v);
+                let sum4: f64 = v.iter().map(|x| ((x - m) / s).powi(4)).sum();
+                Some(n * (n + 1.0) / ((n - 1.0) * (n - 2.0) * (n - 3.0)) * sum4 - 3.0 * (n - 1.0).powi(2) / ((n - 2.0) * (n - 3.0)))
+            },
+            ErrorKind::Div0,
+        )
+    });
     r.raw("TRIMMEAN", 2, 2, |ev, a| match data_k(ev, a) {
         Ok((mut v, p)) => {
             if !(0.0..1.0).contains(&p) || v.is_empty() {
@@ -311,7 +409,11 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("STANDARDIZE", 3, 3, |a| {
         let s = n(a, 2)?;
-        if s <= 0.0 { Err(ErrorKind::Num) } else { num((n(a, 0)? - n(a, 1)?) / s) }
+        if s <= 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num((n(a, 0)? - n(a, 1)?) / s)
+        }
     });
     // distributions
     r.scalar("NORM.DIST", 4, 4, |a| {
@@ -338,7 +440,11 @@ pub fn register(r: &mut Registry) {
     r.alias("NORMINV", "NORM.INV");
     r.scalar("NORM.S.INV", 1, 1, |a| {
         let p = n(a, 0)?;
-        if p <= 0.0 || p >= 1.0 { Err(ErrorKind::Num) } else { num(norm_inv(p)) }
+        if p <= 0.0 || p >= 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(norm_inv(p))
+        }
     });
     r.alias("NORMSINV", "NORM.S.INV");
     r.scalar("PHI", 1, 1, |a| num(norm_pdf(n(a, 0)?)));
@@ -393,12 +499,20 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("GAMMALN", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x <= 0.0 { Err(ErrorKind::Num) } else { num(ln_gamma(x)) }
+        if x <= 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(ln_gamma(x))
+        }
     });
     r.alias("GAMMALN.PRECISE", "GAMMALN");
     r.scalar("GAMMA", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x <= 0.0 && x.fract() == 0.0 { Err(ErrorKind::Num) } else { num(gamma(x)) }
+        if x <= 0.0 && x.fract() == 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(gamma(x))
+        }
     });
     r.scalar("GAMMA.DIST", 4, 4, |a| {
         let (x, al, be, c) = (n(a, 0)?, n(a, 1)?, n(a, 2)?, a[3].to_bool()?);
@@ -441,23 +555,43 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("T.DIST.RT", 2, 2, |a| {
         let (x, df) = (n(a, 0)?, n(a, 1)?.trunc());
-        if df < 1.0 { Err(ErrorKind::Num) } else { num(1.0 - t_cdf(x, df)) }
+        if df < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(1.0 - t_cdf(x, df))
+        }
     });
     r.scalar("T.DIST.2T", 2, 2, |a| {
         let (x, df) = (n(a, 0)?, n(a, 1)?.trunc());
-        if df < 1.0 || x < 0.0 { Err(ErrorKind::Num) } else { num(2.0 * (1.0 - t_cdf(x, df))) }
+        if df < 1.0 || x < 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(2.0 * (1.0 - t_cdf(x, df)))
+        }
     });
     r.scalar("TDIST", 3, 3, |a| {
         let (x, df, tails) = (n(a, 0)?, n(a, 1)?.trunc(), n(a, 2)?);
-        if df < 1.0 || x < 0.0 { Err(ErrorKind::Num) } else { num(tails * (1.0 - t_cdf(x, df))) }
+        if df < 1.0 || x < 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(tails * (1.0 - t_cdf(x, df)))
+        }
     });
     r.scalar("T.INV", 2, 2, |a| {
         let (p, df) = (n(a, 0)?, n(a, 1)?.trunc());
-        if p <= 0.0 || p >= 1.0 || df < 1.0 { Err(ErrorKind::Num) } else { num(t_inv(p, df)) }
+        if p <= 0.0 || p >= 1.0 || df < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(t_inv(p, df))
+        }
     });
     r.scalar("T.INV.2T", 2, 2, |a| {
         let (p, df) = (n(a, 0)?, n(a, 1)?.trunc());
-        if p <= 0.0 || p > 1.0 || df < 1.0 { Err(ErrorKind::Num) } else { num(t_inv(1.0 - p / 2.0, df)) }
+        if p <= 0.0 || p > 1.0 || df < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(t_inv(1.0 - p / 2.0, df))
+        }
     });
     r.alias("TINV", "T.INV.2T");
     r.scalar("CHISQ.DIST", 3, 3, |a| {
@@ -469,16 +603,28 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("CHISQ.DIST.RT", 2, 2, |a| {
         let (x, k) = (n(a, 0)?, n(a, 1)?.trunc());
-        if x < 0.0 || k < 1.0 { Err(ErrorKind::Num) } else { num(1.0 - gamma_p(k / 2.0, x / 2.0)) }
+        if x < 0.0 || k < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(1.0 - gamma_p(k / 2.0, x / 2.0))
+        }
     });
     r.alias("CHIDIST", "CHISQ.DIST.RT");
     r.scalar("CHISQ.INV", 2, 2, |a| {
         let (p, k) = (n(a, 0)?, n(a, 1)?.trunc());
-        if !(0.0..1.0).contains(&p) || k < 1.0 { Err(ErrorKind::Num) } else { num(invert(|x| gamma_p(k / 2.0, x / 2.0), p, 0.0, 1e4)) }
+        if !(0.0..1.0).contains(&p) || k < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(invert(|x| gamma_p(k / 2.0, x / 2.0), p, 0.0, 1e4))
+        }
     });
     r.scalar("CHISQ.INV.RT", 2, 2, |a| {
         let (p, k) = (n(a, 0)?, n(a, 1)?.trunc());
-        if p <= 0.0 || p > 1.0 || k < 1.0 { Err(ErrorKind::Num) } else { num(invert(|x| gamma_p(k / 2.0, x / 2.0), 1.0 - p, 0.0, 1e4)) }
+        if p <= 0.0 || p > 1.0 || k < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(invert(|x| gamma_p(k / 2.0, x / 2.0), 1.0 - p, 0.0, 1e4))
+        }
     });
     r.alias("CHIINV", "CHISQ.INV.RT");
     r.scalar("F.DIST", 4, 4, |a| {
@@ -490,16 +636,28 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("F.DIST.RT", 3, 3, |a| {
         let (x, d1, d2) = (n(a, 0)?, n(a, 1)?.trunc(), n(a, 2)?.trunc());
-        if x < 0.0 || d1 < 1.0 || d2 < 1.0 { Err(ErrorKind::Num) } else { num(1.0 - f_cdf(x, d1, d2)) }
+        if x < 0.0 || d1 < 1.0 || d2 < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(1.0 - f_cdf(x, d1, d2))
+        }
     });
     r.alias("FDIST", "F.DIST.RT");
     r.scalar("F.INV", 3, 3, |a| {
         let (p, d1, d2) = (n(a, 0)?, n(a, 1)?.trunc(), n(a, 2)?.trunc());
-        if !(0.0..1.0).contains(&p) || d1 < 1.0 || d2 < 1.0 { Err(ErrorKind::Num) } else { num(invert(|x| f_cdf(x, d1, d2), p, 0.0, 1e6)) }
+        if !(0.0..1.0).contains(&p) || d1 < 1.0 || d2 < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(invert(|x| f_cdf(x, d1, d2), p, 0.0, 1e6))
+        }
     });
     r.scalar("F.INV.RT", 3, 3, |a| {
         let (p, d1, d2) = (n(a, 0)?, n(a, 1)?.trunc(), n(a, 2)?.trunc());
-        if p <= 0.0 || p > 1.0 || d1 < 1.0 || d2 < 1.0 { Err(ErrorKind::Num) } else { num(invert(|x| f_cdf(x, d1, d2), 1.0 - p, 0.0, 1e6)) }
+        if p <= 0.0 || p > 1.0 || d1 < 1.0 || d2 < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(invert(|x| f_cdf(x, d1, d2), 1.0 - p, 0.0, 1e6))
+        }
     });
     r.alias("FINV", "F.INV.RT");
     r.scalar("CONFIDENCE.NORM", 3, 3, |a| {
@@ -529,7 +687,11 @@ pub fn register(r: &mut Registry) {
     r.alias("ERFC.PRECISE", "ERFC");
     r.scalar("FISHER", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x.abs() >= 1.0 { Err(ErrorKind::Num) } else { num(0.5 * ((1.0 + x) / (1.0 - x)).ln()) }
+        if x.abs() >= 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(0.5 * ((1.0 + x) / (1.0 - x)).ln())
+        }
     });
     r.scalar("FISHERINV", 1, 1, |a| num(n(a, 0)?.tanh()));
     r.scalar("HYPGEOM.DIST", 5, 5, |a| {
@@ -548,7 +710,22 @@ fn ifs_agg(ev: &Evaluator, a: &[Expr], max: bool) -> Ev {
     let sr = ev.array(&a[0]);
     match criteria_mask(ev, &a[1..], sr.rows, sr.cols) {
         Ok(m) => {
-            let v: Vec<f64> = sr.data.iter().zip(m).filter_map(|(x, k)| if k { if let Value::Num(n) = x { Some(*n) } else { None } } else { None }).collect();
+            let v: Vec<f64> = sr
+                .data
+                .iter()
+                .zip(m)
+                .filter_map(|(x, k)| {
+                    if k {
+                        if let Value::Num(n) = x {
+                            Some(*n)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             if v.is_empty() {
                 return Value::Num(0.0).into();
             }
@@ -724,7 +901,17 @@ pub fn norm_inv(p: f64) -> f64 {
 
 pub fn ln_gamma(x: f64) -> f64 {
     // Lanczos approximation (g = 7, n = 9)
-    let g = [0.999_999_999_999_809_9, 676.5203681218851, -1259.1392167224028, 771.323_428_777_653_1, -176.615_029_162_140_6, 12.507343278686905, -0.13857109526572012, 9.984_369_578_019_572e-6, 1.5056327351493116e-7];
+    let g = [
+        0.999_999_999_999_809_9,
+        676.5203681218851,
+        -1259.1392167224028,
+        771.323_428_777_653_1,
+        -176.615_029_162_140_6,
+        12.507343278686905,
+        -0.13857109526572012,
+        9.984_369_578_019_572e-6,
+        1.5056327351493116e-7,
+    ];
     if x < 0.5 {
         return (std::f64::consts::PI / (std::f64::consts::PI * x).sin()).abs().ln() - ln_gamma(1.0 - x);
     }
@@ -856,7 +1043,11 @@ fn beta_cf(x: f64, a: f64, b: f64) -> f64 {
 pub fn t_cdf(t: f64, df: f64) -> f64 {
     let x = df / (df + t * t);
     let tail = 0.5 * beta_i(x, df / 2.0, 0.5);
-    if t > 0.0 { 1.0 - tail } else { tail }
+    if t > 0.0 {
+        1.0 - tail
+    } else {
+        tail
+    }
 }
 
 fn t_pdf(t: f64, df: f64) -> f64 {

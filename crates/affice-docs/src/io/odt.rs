@@ -62,7 +62,13 @@ fn text_props(t: &Element, f: &mut CharFmt) {
         f.font = Some(super::html::map_font(font.trim_matches('\'')));
     }
     if let Some(p) = t.attr("style:text-position") {
-        f.script = if p.starts_with("super") || p.starts_with(|c: char| c.is_ascii_digit() && c != '0') { 1 } else if p.starts_with("sub") || p.starts_with('-') { -1 } else { 0 };
+        f.script = if p.starts_with("super") || p.starts_with(|c: char| c.is_ascii_digit() && c != '0') {
+            1
+        } else if p.starts_with("sub") || p.starts_with('-') {
+            -1
+        } else {
+            0
+        };
     }
 }
 
@@ -130,7 +136,12 @@ fn read_styles(roots: &[&Element]) -> Styles {
                                     st.text.insert(name.into(), f);
                                 }
                                 Some("table-cell") => {
-                                    if let Some(c) = e.child("table-cell-properties").and_then(|p| p.attr("fo:background-color")).filter(|v| *v != "transparent").and_then(Color::parse) {
+                                    if let Some(c) = e
+                                        .child("table-cell-properties")
+                                        .and_then(|p| p.attr("fo:background-color"))
+                                        .filter(|v| *v != "transparent")
+                                        .and_then(Color::parse)
+                                    {
                                         st.cell_fill.insert(name.into(), c);
                                     }
                                 }
@@ -333,7 +344,13 @@ impl Reader<'_> {
                         let cs = c.attr("table:number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1u32).max(1);
                         let rs = c.attr("table:number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1u32).max(1);
                         let fill = c.attr("table:style-name").and_then(|s| self.st.cell_fill.get(s)).copied();
-                        row.push(TableCell { paras: if paras.is_empty() { vec![Paragraph::default()] } else { paras }, fill, colspan: cs, rowspan: rs, merged: false });
+                        row.push(TableCell {
+                            paras: if paras.is_empty() { vec![Paragraph::default()] } else { paras },
+                            fill,
+                            colspan: cs,
+                            rowspan: rs,
+                            merged: false,
+                        });
                     }
                     "covered-table-cell" => row.push(TableCell { merged: true, ..Default::default() }),
                     _ => {}
@@ -432,7 +449,13 @@ pub fn read(bytes: &[u8]) -> Result<Document> {
             let (pw, ph) = if landscape { (h, w) } else { (w, h) };
             let id = PAPER_SIZES.iter().find(|p| (p.width - pw).abs() < 0.05 && (p.height - ph).abs() < 0.05).map(|p| p.id).unwrap_or("custom");
             let m = |k: &str| layout.attr(k).and_then(parse_length_px).map(|v| v / 96.0).unwrap_or(1.0);
-            doc.settings.page = PageSetup { size: id.into(), width: pw, height: ph, landscape, margins: Margins { top: m("fo:margin-top"), right: m("fo:margin-right"), bottom: m("fo:margin-bottom"), left: m("fo:margin-left") } };
+            doc.settings.page = PageSetup {
+                size: id.into(),
+                width: pw,
+                height: ph,
+                landscape,
+                margins: Margins { top: m("fo:margin-top"), right: m("fo:margin-right"), bottom: m("fo:margin-bottom"), left: m("fo:margin-left") },
+            };
         }
     }
     if let Some(mp) = style_root.find("master-page") {
@@ -670,7 +693,11 @@ fn named_styles(set: StyleSet) -> String {
     let mut s = String::new();
     s.push_str("<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"36pt\"/><style:text-properties style:font-name=\"");
     let n = set.def(ParaStyle::Normal);
-    s.push_str(&format!("{0}\" fo:font-family=\"{0}\" fo:font-size=\"{1}pt\" fo:language=\"en\" fo:country=\"US\"/></style:default-style>", escape(&n.font), n.size));
+    s.push_str(&format!(
+        "{0}\" fo:font-family=\"{0}\" fo:font-size=\"{1}pt\" fo:language=\"en\" fo:country=\"US\"/></style:default-style>",
+        escape(&n.font),
+        n.size
+    ));
     for ps in ParaStyle::ALL {
         let d = set.def(ps);
         let name = style_name(ps);
@@ -707,7 +734,11 @@ fn named_styles(set: StyleSet) -> String {
 
 fn hf_odt(hf: &HeaderFooter, w: &mut W) -> String {
     let text = if hf.left.is_empty() && hf.right.is_empty() { hf.center.clone() } else { format!("{}\t{}\t{}", hf.left, hf.center, hf.right) };
-    let p = Paragraph { runs: vec![Run { text, fmt: CharFmt { size: Some(9.0), ..Default::default() } }], align: if hf.left.is_empty() && hf.right.is_empty() { Some(Align::Center) } else { None }, ..Default::default() };
+    let p = Paragraph {
+        runs: vec![Run { text, fmt: CharFmt { size: Some(9.0), ..Default::default() } }],
+        align: if hf.left.is_empty() && hf.right.is_empty() { Some(Align::Center) } else { None },
+        ..Default::default()
+    };
     format!("<text:p text:style-name=\"Header\">{}</text:p>", w.runs(&p.runs))
 }
 
@@ -841,7 +872,12 @@ pub fn write(doc: &Document) -> Result<Vec<u8>> {
     let st = &doc.settings;
     let header = if st.header.is_empty() { String::new() } else { format!("<style:header>{}</style:header>", hf_odt(&st.header, &mut w)) };
     let footer = if st.footer.is_empty() { String::new() } else { format!("<style:footer>{}</style:footer>", hf_odt(&st.footer, &mut w)) };
-    let fonts: String = w.fonts.iter().chain(std::iter::once(&st.style_set.def(ParaStyle::Normal).font)).map(|f| format!("<style:font-face style:name=\"{0}\" svg:font-family=\"'{0}'\"/>", escape(f))).collect();
+    let fonts: String = w
+        .fonts
+        .iter()
+        .chain(std::iter::once(&st.style_set.def(ParaStyle::Normal).font))
+        .map(|f| format!("<style:font-face style:name=\"{0}\" svg:font-family=\"'{0}'\"/>", escape(f)))
+        .collect();
     let content = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NS}><office:font-face-decls>{fonts}</office:font-face-decls><office:automatic-styles>{}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>",
         w.auto
@@ -894,7 +930,9 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip() {
-        let mut d = super::super::markdown::read("# Heading\n\nPlain **bold**  *it* [link](https://example.com)\n\n- a\n  - b\n\n1. x\n2. y\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n");
+        let mut d = super::super::markdown::read(
+            "# Heading\n\nPlain **bold**  *it* [link](https://example.com)\n\n- a\n  - b\n\n1. x\n2. y\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n",
+        );
         d.settings.title = "Odt doc".into();
         d.settings.footer.center = "Page {PAGE}".into();
         d.blocks[1].para_mut().unwrap().align = Some(Align::Center);

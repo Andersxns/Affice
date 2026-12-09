@@ -23,7 +23,9 @@ impl Kind {
     pub fn from_ext(ext: &str) -> Option<Kind> {
         let e = ext.to_ascii_lowercase();
         Some(match e.as_str() {
-            "afdoc" | "docx" | "docm" | "dotx" | "odt" | "ott" | "fodt" | "rtf" | "html" | "htm" | "xhtml" | "md" | "markdown" | "txt" | "text" | "log" => Kind::Document,
+            "afdoc" | "docx" | "docm" | "dotx" | "odt" | "ott" | "fodt" | "rtf" | "html" | "htm" | "xhtml" | "md" | "markdown" | "txt" | "text" | "log" => {
+                Kind::Document
+            }
             "afsheet" | "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" | "fods" | "csv" | "tsv" => Kind::Spreadsheet,
             "afslides" | "pptx" | "pptm" | "potx" | "ppsx" | "odp" | "otp" | "fodp" => Kind::Presentation,
             _ => return None,
@@ -90,7 +92,9 @@ pub fn document(name: &str) -> Document {
         ],
         "Report" => {
             let mut t = Table::new(4, 3);
-            for (r, row) in [["Area", "Status", "Owner"], ["Scope", "On track", "—"], ["Budget", "Under review", "—"], ["Schedule", "At risk", "—"]].iter().enumerate() {
+            for (r, row) in
+                [["Area", "Status", "Owner"], ["Scope", "On track", "—"], ["Budget", "Under review", "—"], ["Schedule", "At risk", "—"]].iter().enumerate()
+            {
                 for (c, v) in row.iter().enumerate() {
                     t.rows[r][c] = TableCell::default().text(v);
                 }
@@ -185,7 +189,18 @@ pub fn workbook(name: &str) -> Workbook {
     match name {
         "Monthly budget" => {
             wb.sheets[0].name = "Budget".into();
-            for (i, (cat, plan, actual)) in [("Rent", "1200", "1200"), ("Groceries", "400", "436.20"), ("Transport", "120", "98.50"), ("Utilities", "160", "171.35"), ("Insurance", "90", "90"), ("Leisure", "150", "182.40"), ("Savings", "300", "300")].iter().enumerate() {
+            for (i, (cat, plan, actual)) in [
+                ("Rent", "1200", "1200"),
+                ("Groceries", "400", "436.20"),
+                ("Transport", "120", "98.50"),
+                ("Utilities", "160", "171.35"),
+                ("Insurance", "90", "90"),
+                ("Leisure", "150", "182.40"),
+                ("Savings", "300", "300"),
+            ]
+            .iter()
+            .enumerate()
+            {
                 let r = i + 2;
                 put(&mut wb, &format!("A{r}"), cat);
                 put(&mut wb, &format!("B{r}"), plan);
@@ -253,7 +268,16 @@ pub fn workbook(name: &str) -> Workbook {
             for (c, h) in [("A1", "Task"), ("B1", "Owner"), ("C1", "Start"), ("D1", "End"), ("E1", "Days"), ("F1", "Status")] {
                 put(&mut wb, c, h);
             }
-            for (i, (t, o, s, e, st)) in [("Plan", "Ana", "2026-01-05", "2026-01-16", "Done"), ("Design", "Ben", "2026-01-19", "2026-02-06", "In progress"), ("Build", "Chris", "2026-02-09", "2026-03-20", "Not started"), ("Test", "Dana", "2026-03-23", "2026-04-03", "Not started"), ("Launch", "Ana", "2026-04-06", "2026-04-07", "Not started")].iter().enumerate() {
+            for (i, (t, o, s, e, st)) in [
+                ("Plan", "Ana", "2026-01-05", "2026-01-16", "Done"),
+                ("Design", "Ben", "2026-01-19", "2026-02-06", "In progress"),
+                ("Build", "Chris", "2026-02-09", "2026-03-20", "Not started"),
+                ("Test", "Dana", "2026-03-23", "2026-04-03", "Not started"),
+                ("Launch", "Ana", "2026-04-06", "2026-04-07", "Not started"),
+            ]
+            .iter()
+            .enumerate()
+            {
                 let r = i + 2;
                 put(&mut wb, &format!("A{r}"), t);
                 put(&mut wb, &format!("B{r}"), o);
@@ -298,7 +322,14 @@ pub fn presentation(name: &str) -> Presentation {
             (Layout::Title, vec![vec!["Project Update"], vec!["Status as of this week"]]),
             (Layout::TitleAndContent, vec![vec!["Summary"], vec!["Overall status: on track", "Budget: within plan", "Next milestone: beta release"]]),
             (Layout::TitleAndContent, vec![vec!["Milestones"], vec!["Planning — complete", "Design — complete", "Build — in progress", "Launch — scheduled"]]),
-            (Layout::TwoContent, vec![vec!["Risks and mitigations"], vec!["Supplier delay", "Staff availability"], vec!["Second supplier on standby", "Cross-training underway"]]),
+            (
+                Layout::TwoContent,
+                vec![
+                    vec!["Risks and mitigations"],
+                    vec!["Supplier delay", "Staff availability"],
+                    vec!["Second supplier on standby", "Cross-training underway"],
+                ],
+            ),
             (Layout::TitleAndContent, vec![vec!["Next steps"], vec!["Finish build", "Start testing", "Confirm launch date"]]),
         ],
         "Lecture" => vec![
@@ -327,4 +358,3 @@ pub fn presentation(name: &str) -> Presentation {
     pr.title = name.to_string();
     pr
 }
-

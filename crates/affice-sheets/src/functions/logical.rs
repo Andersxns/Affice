@@ -89,7 +89,11 @@ pub fn register(r: &mut Registry) {
             }
             i += 2;
         }
-        if rest.len() % 2 == 1 { ev.eval(&rest[rest.len() - 1]) } else { err(ErrorKind::NA) }
+        if rest.len() % 2 == 1 {
+            ev.eval(&rest[rest.len() - 1])
+        } else {
+            err(ErrorKind::NA)
+        }
     });
     r.raw("LET", 3, 255, |ev, a| {
         if a.len() % 2 == 0 {

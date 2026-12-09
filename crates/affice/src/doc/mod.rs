@@ -248,17 +248,19 @@ impl DocTab {
         }
         let (a, _) = self.sel();
         let r = self.refs.get(a.p).copied();
-        r.and_then(|r| para(&self.doc, r)).map(|p| {
-            if self.has_sel() {
-                let mut f = p.fmt_at(a.ch + 1);
-                f.link = None;
-                f
-            } else {
-                let mut f = p.fmt_at(a.ch);
-                f.link = None;
-                f
-            }
-        }).unwrap_or_default()
+        r.and_then(|r| para(&self.doc, r))
+            .map(|p| {
+                if self.has_sel() {
+                    let mut f = p.fmt_at(a.ch + 1);
+                    f.link = None;
+                    f
+                } else {
+                    let mut f = p.fmt_at(a.ch);
+                    f.link = None;
+                    f
+                }
+            })
+            .unwrap_or_default()
     }
 
     // ----- text editing -----
@@ -840,7 +842,8 @@ impl DocTab {
                 TableOp::DeleteCol => (r, c.saturating_sub(1)),
                 _ => (r, c),
             };
-            if let Some(i) = self.refs.iter().position(|x| matches!(x, PRef::Cell { b: bb, r: rr, c: cc, p: 0 } if *bb == b && *rr == want.0 && *cc == want.1)) {
+            if let Some(i) = self.refs.iter().position(|x| matches!(x, PRef::Cell { b: bb, r: rr, c: cc, p: 0 } if *bb == b && *rr == want.0 && *cc == want.1))
+            {
                 self.caret = Pos { p: i, ch: 0 };
             }
         }
@@ -957,11 +960,7 @@ impl DocTab {
         for step in 0..=n {
             let i = if back { (a.p + n * 2 - step) % n } else { (b.p + step) % n };
             let ms = self.matches(i);
-            let hit = if back {
-                ms.into_iter().rev().find(|(s, _)| step > 0 || *s < a.ch)
-            } else {
-                ms.into_iter().find(|(s, _)| step > 0 || *s >= b.ch)
-            };
+            let hit = if back { ms.into_iter().rev().find(|(s, _)| step > 0 || *s < a.ch) } else { ms.into_iter().find(|(s, _)| step > 0 || *s >= b.ch) };
             if let Some((s, e)) = hit {
                 self.anchor = Pos { p: i, ch: s };
                 self.caret = Pos { p: i, ch: e };

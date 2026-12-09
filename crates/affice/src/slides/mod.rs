@@ -525,8 +525,18 @@ impl SlidesTab {
                 geom,
                 custom: vec![],
                 fill: if line { Fill::None } else { Fill::Solid(accent) },
-                stroke: Some(Stroke { paint: if line { accent } else { Paint::Theme(ThemeSlot::Accent1, -0.35) }, width: if line { 2.5 } else { 1.0 }, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None }),
-                text: TextBody { anchor: VAlign::Middle, paras: vec![TextPara { align: HAlign::Center, runs: vec![], ..Default::default() }], ..Default::default() },
+                stroke: Some(Stroke {
+                    paint: if line { accent } else { Paint::Theme(ThemeSlot::Accent1, -0.35) },
+                    width: if line { 2.5 } else { 1.0 },
+                    dash: Dash::Solid,
+                    head: Arrow::None,
+                    tail: Arrow::None,
+                }),
+                text: TextBody {
+                    anchor: VAlign::Middle,
+                    paras: vec![TextPara { align: HAlign::Center, runs: vec![], ..Default::default() }],
+                    ..Default::default()
+                },
                 textbox: false,
             }),
         }
@@ -754,10 +764,23 @@ impl SlidesTab {
         let els = &mut self.pres.slides[self.cur].elements;
         let first = els.iter().position(|e| sel.contains(&e.id)).unwrap_or(0);
         let (members, rest): (Vec<_>, Vec<_>) = std::mem::take(els).into_iter().partition(|e| sel.contains(&e.id));
-        let (l, t, r, b) = members.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, e| (a.0.min(e.x), a.1.min(e.y), a.2.max(e.x + e.w), a.3.max(e.y + e.h)));
+        let (l, t, r, b) =
+            members.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, e| (a.0.min(e.x), a.1.min(e.y), a.2.max(e.x + e.w), a.3.max(e.y + e.h)));
         *els = rest;
         let id = self.pres.id();
-        let g = Element { id, x: l, y: t, w: r - l, h: b - t, rot: 0.0, flip_h: false, flip_v: false, placeholder: None, name: "Group".into(), content: Content::Group(members) };
+        let g = Element {
+            id,
+            x: l,
+            y: t,
+            w: r - l,
+            h: b - t,
+            rot: 0.0,
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: "Group".into(),
+            content: Content::Group(members),
+        };
         let els = &mut self.pres.slides[self.cur].elements;
         els.insert(first.min(els.len()), g);
         self.sel = vec![id];

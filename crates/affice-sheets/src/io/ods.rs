@@ -115,7 +115,10 @@ pub fn to_odf(f: &str) -> String {
         let text = &f[t.start..t.end];
         match &t.tok {
             Tok::Ref(r) => {
-                let sheet = r.sheet.as_ref().map(|s| if s.chars().all(|c| c.is_alphanumeric() || c == '_') { s.clone() } else { format!("'{}'", s.replace('\'', "''")) });
+                let sheet =
+                    r.sheet
+                        .as_ref()
+                        .map(|s| if s.chars().all(|c| c.is_alphanumeric() || c == '_') { s.clone() } else { format!("'{}'", s.replace('\'', "''")) });
                 let a = r.a.text();
                 let pre = match &sheet {
                     Some(s) => format!("${s}."),
@@ -248,7 +251,8 @@ fn read_styles(roots: &[&Element]) -> OdsStyles {
                                 s.size = Some(sz).filter(|x| (*x - DEFAULT_SIZE).abs() > 0.01);
                             }
                             if let Some(f) = t.attr("style:font-name").or(t.attr("fo:font-family")) {
-                                s.font = Some(super::xlsx::map_font(f.trim_matches('\''))).filter(|f| f != DEFAULT_FONT && f != "Liberation Sans" && f != "Arial");
+                                s.font =
+                                    Some(super::xlsx::map_font(f.trim_matches('\''))).filter(|f| f != DEFAULT_FONT && f != "Liberation Sans" && f != "Arial");
                             }
                         }
                         if let Some(p) = e.child("table-cell-properties") {
@@ -272,7 +276,19 @@ fn read_styles(roots: &[&Element]) -> OdsStyles {
                                 }
                                 let parts: Vec<&str> = v.split_whitespace().collect();
                                 let w = parts.first().and_then(|p| parse_length_px(p)).unwrap_or(1.0);
-                                let style = if parts.contains(&"double") { BorderStyle::Double } else if parts.contains(&"dashed") { BorderStyle::Dashed } else if parts.contains(&"dotted") { BorderStyle::Dotted } else if w >= 2.5 { BorderStyle::Thick } else if w >= 1.5 { BorderStyle::Medium } else { BorderStyle::Thin };
+                                let style = if parts.contains(&"double") {
+                                    BorderStyle::Double
+                                } else if parts.contains(&"dashed") {
+                                    BorderStyle::Dashed
+                                } else if parts.contains(&"dotted") {
+                                    BorderStyle::Dotted
+                                } else if w >= 2.5 {
+                                    BorderStyle::Thick
+                                } else if w >= 1.5 {
+                                    BorderStyle::Medium
+                                } else {
+                                    BorderStyle::Thin
+                                };
                                 let color = parts.iter().find_map(|p| Color::parse(p)).unwrap_or(Color::BLACK);
                                 Some(Border { style, color })
                             };
@@ -463,7 +479,11 @@ fn cell_value(c: &Element) -> CellValue {
     let text = || c.children_named("p").map(|p| p.text()).collect::<Vec<_>>().join("\n");
     match c.attr("office:value-type") {
         Some("float") | Some("percentage") | Some("currency") => c.attr_f64("office:value").map(CellValue::Num).unwrap_or_default(),
-        Some("date") => c.attr("office:date-value").and_then(|d| crate::numfmt::parse_number(&d.replace('T', " ").split('.').next().unwrap_or("").to_string())).map(CellValue::Num).unwrap_or_default(),
+        Some("date") => c
+            .attr("office:date-value")
+            .and_then(|d| crate::numfmt::parse_number(&d.replace('T', " ").split('.').next().unwrap_or("").to_string()))
+            .map(CellValue::Num)
+            .unwrap_or_default(),
         Some("time") => c.attr("office:time-value").and_then(parse_duration).map(CellValue::Num).unwrap_or_default(),
         Some("boolean") => CellValue::Bool(c.attr("office:boolean-value") == Some("true")),
         Some("string") => CellValue::Text(c.attr("office:string-value").map(String::from).unwrap_or_else(text)),
@@ -561,12 +581,21 @@ fn data_style_xml(name: &str, code: &str) -> String {
     let dec = first.split('.').nth(1).map(|d| d.chars().take_while(|c| *c == '0' || *c == '#').count()).unwrap_or(0);
     let grouping = first.contains(',');
     let prefix: String = first.chars().take_while(|c| !matches!(c, '0' | '#' | '?' | '.')).filter(|c| !matches!(c, '_' | '(' | '*' | ' ' | '"')).collect();
-    let tag = if pct { "percentage-style" } else if !prefix.is_empty() { "currency-style" } else { "number-style" };
+    let tag = if pct {
+        "percentage-style"
+    } else if !prefix.is_empty() {
+        "currency-style"
+    } else {
+        "number-style"
+    };
     w.push_str(&format!("<number:{tag} style:name=\"{name}\">"));
     if !prefix.is_empty() {
         w.push_str(&format!("<number:currency-symbol>{}</number:currency-symbol>", xml::escape(prefix.trim_start_matches('[').trim_start_matches('$'))));
     }
-    w.push_str(&format!("<number:number number:decimal-places=\"{dec}\" number:min-decimal-places=\"{dec}\" number:min-integer-digits=\"1\"{}/>", if grouping { " number:grouping=\"true\"" } else { "" }));
+    w.push_str(&format!(
+        "<number:number number:decimal-places=\"{dec}\" number:min-decimal-places=\"{dec}\" number:min-integer-digits=\"1\"{}/>",
+        if grouping { " number:grouping=\"true\"" } else { "" }
+    ));
     if pct {
         w.push_str("<number:text>%</number:text>");
     }
@@ -737,7 +766,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
                 let Some(cell) = cell else {
                     // run of empty cells
                     let mut k = 1;
-                    while c + k <= max_c && !s.cells.contains_key(&CellAddr::new(r, c + k)) && !covered.contains(&CellAddr::new(r, c + k)) && !s.merges.iter().any(|m| m.start() == CellAddr::new(r, c + k)) {
+                    while c + k <= max_c
+                        && !s.cells.contains_key(&CellAddr::new(r, c + k))
+                        && !covered.contains(&CellAddr::new(r, c + k))
+                        && !s.merges.iter().any(|m| m.start() == CellAddr::new(r, c + k))
+                    {
                         k += 1;
                     }
                     if k > 1 {

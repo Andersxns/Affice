@@ -275,7 +275,9 @@ fn parse_section(src: &str) -> Section {
 }
 
 fn is_date(sec: &Section) -> bool {
-    sec.toks.iter().any(|t| matches!(t, Tok::Year(_) | Tok::Month(_) | Tok::Day(_) | Tok::Hour(_) | Tok::Minute(_) | Tok::Second(_) | Tok::Elapsed(..) | Tok::AmPm(_)))
+    sec.toks
+        .iter()
+        .any(|t| matches!(t, Tok::Year(_) | Tok::Month(_) | Tok::Day(_) | Tok::Hour(_) | Tok::Minute(_) | Tok::Second(_) | Tok::Elapsed(..) | Tok::AmPm(_)))
 }
 
 /// True when the format shows dates or times (used to pick editors and alignment).
@@ -302,11 +304,7 @@ pub fn format(value: &Value, code: &str) -> Formatted {
     let secs: Vec<Section> = raw.iter().map(|s| parse_section(s)).collect();
     match value {
         Value::Text(t) => {
-            let sec = if secs.len() >= 4 {
-                Some(&secs[3])
-            } else {
-                secs.iter().find(|s| s.toks.contains(&Tok::At))
-            };
+            let sec = if secs.len() >= 4 { Some(&secs[3]) } else { secs.iter().find(|s| s.toks.contains(&Tok::At)) };
             match sec {
                 Some(s) => {
                     let mut out = String::new();
@@ -404,7 +402,11 @@ fn format_number_section(sec: &Section, v: f64, neg: bool) -> String {
     if neg {
         // don't show "-0.00"
         let nonzero = s.chars().any(|c| c.is_ascii_digit() && c != '0');
-        if nonzero { format!("-{s}") } else { s }
+        if nonzero {
+            format!("-{s}")
+        } else {
+            s
+        }
     } else {
         s
     }
@@ -552,7 +554,13 @@ fn format_exp(sec: &Section, v: f64) -> String {
     }
     let m = format_plain(mant_toks, mant);
     let exp_digits = exp_toks.iter().filter(|t| matches!(t, Tok::Digit(_))).count().max(1);
-    let sign = if exp < 0 { "-" } else if plus { "+" } else { "" };
+    let sign = if exp < 0 {
+        "-"
+    } else if plus {
+        "+"
+    } else {
+        ""
+    };
     format!("{m}E{sign}{:0width$}", exp.abs(), width = exp_digits)
 }
 
@@ -574,16 +582,17 @@ fn format_fraction(sec: &Section, v: f64) -> String {
         Some(Tok::Lit(l)) => l.trim().parse().ok(),
         Some(Tok::Digit(_)) => {
             let s: String = after.iter().take_while(|t| matches!(t, Tok::Digit(_))).map(|t| if let Tok::Digit(c) = t { *c } else { ' ' }).collect();
-            if s.chars().all(|c| c.is_ascii_digit()) && s.chars().any(|c| c != '0') { s.parse().ok() } else { None }
+            if s.chars().all(|c| c.is_ascii_digit()) && s.chars().any(|c| c != '0') {
+                s.parse().ok()
+            } else {
+                None
+            }
         }
         _ => None,
     };
     let (int_part, frac) = if has_int { (v.trunc(), v.fract()) } else { (0.0, v) };
-    let (mut num, den) = if let Some(d) = fixed_den {
-        ((frac * d as f64).round() as u64, d)
-    } else {
-        best_fraction(frac, 10u64.pow(den_digits.max(1) as u32) - 1)
-    };
+    let (mut num, den) =
+        if let Some(d) = fixed_den { ((frac * d as f64).round() as u64, d) } else { best_fraction(frac, 10u64.pow(den_digits.max(1) as u32) - 1) };
     let mut int_part = int_part;
     if has_int && num == den && den > 0 {
         int_part += 1.0;
@@ -591,7 +600,11 @@ fn format_fraction(sec: &Section, v: f64) -> String {
     }
     let int_s = if has_int {
         let s = format_plain(int_toks, int_part);
-        if int_part == 0.0 && num != 0 { s.replace('0', "").trim_end().to_string() + " " } else { s }
+        if int_part == 0.0 && num != 0 {
+            s.replace('0', "").trim_end().to_string() + " "
+        } else {
+            s
+        }
     } else {
         String::new()
     };
@@ -602,7 +615,21 @@ fn format_fraction(sec: &Section, v: f64) -> String {
     }
     let num_s = format!("{:>w$}", num, w = num_ph);
     let den_s = format!("{:<w$}", den, w = den_digits);
-    let rest: String = after.iter().skip_while(|t| matches!(t, Tok::Digit(_))).filter_map(|t| if let Tok::Lit(l) = t { if fixed_den.is_some() && Some(l.trim().parse::<u64>().ok()) == Some(fixed_den) { None } else { Some(l.clone()) } } else { None }).collect();
+    let rest: String = after
+        .iter()
+        .skip_while(|t| matches!(t, Tok::Digit(_)))
+        .filter_map(|t| {
+            if let Tok::Lit(l) = t {
+                if fixed_den.is_some() && Some(l.trim().parse::<u64>().ok()) == Some(fixed_den) {
+                    None
+                } else {
+                    Some(l.clone())
+                }
+            } else {
+                None
+            }
+        })
+        .collect();
     format!("{int_s}{num_s}/{den_s}{rest}")
 }
 
@@ -671,17 +698,33 @@ fn format_date(sec: &Section, v: f64) -> String {
             Tok::Hour(n) => {
                 let hh = if has_ampm {
                     let x = h % 12;
-                    if x == 0 { 12 } else { x }
+                    if x == 0 {
+                        12
+                    } else {
+                        x
+                    }
                 } else {
                     h
                 };
-                if *n >= 2 { out.push_str(&format!("{:02}", hh)) } else { out.push_str(&hh.to_string()) }
+                if *n >= 2 {
+                    out.push_str(&format!("{:02}", hh))
+                } else {
+                    out.push_str(&hh.to_string())
+                }
             }
             Tok::Minute(n) => {
-                if *n >= 2 { out.push_str(&format!("{:02}", mi)) } else { out.push_str(&mi.to_string()) }
+                if *n >= 2 {
+                    out.push_str(&format!("{:02}", mi))
+                } else {
+                    out.push_str(&mi.to_string())
+                }
             }
             Tok::Second(n) => {
-                if *n >= 2 { out.push_str(&format!("{:02}", s)) } else { out.push_str(&s.to_string()) }
+                if *n >= 2 {
+                    out.push_str(&format!("{:02}", s))
+                } else {
+                    out.push_str(&s.to_string())
+                }
             }
             Tok::SubSec(n) => {
                 let f = format!("{:.*}", n, sub);
@@ -781,7 +824,10 @@ fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
             fmt = Some(if s.contains('.') { "#,##0.00" } else { "#,##0" });
         }
     }
-    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-')) || !s.chars().next().unwrap().is_ascii_digit() && !s.starts_with('.') {
+    if s.is_empty()
+        || !s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'))
+        || !s.chars().next().unwrap().is_ascii_digit() && !s.starts_with('.')
+    {
         return None;
     }
     let mut v: f64 = s.parse().ok()?;
@@ -800,7 +846,12 @@ fn month_from_name(s: &str) -> Option<u32> {
     if l.len() < 3 {
         return None;
     }
-    dates::MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&l) || (l.len() >= 3 && m.to_ascii_lowercase().starts_with(&l[..3]) && m.to_ascii_lowercase().starts_with(&l))).map(|i| i as u32 + 1)
+    dates::MONTHS
+        .iter()
+        .position(|m| {
+            m.to_ascii_lowercase().starts_with(&l) || (l.len() >= 3 && m.to_ascii_lowercase().starts_with(&l[..3]) && m.to_ascii_lowercase().starts_with(&l))
+        })
+        .map(|i| i as u32 + 1)
 }
 
 fn parse_time(t: &str) -> Option<f64> {
@@ -840,7 +891,17 @@ fn parse_time(t: &str) -> Option<f64> {
 fn parse_date(t: &str) -> Option<(f64, &'static str)> {
     let parts: Vec<&str> = t.split(['-', '/', ' ', ',', '.']).filter(|p| !p.is_empty()).collect();
     let num = |s: &str| s.parse::<i64>().ok();
-    let year = |y: i64, s: &str| if s.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
+    let year = |y: i64, s: &str| {
+        if s.len() <= 2 {
+            if y < 30 {
+                2000 + y
+            } else {
+                1900 + y
+            }
+        } else {
+            y
+        }
+    };
     let (y, m, d, f) = match parts.as_slice() {
         // ISO yyyy-mm-dd
         [a, b, c] if a.len() == 4 && num(a).is_some() => (num(a)?, num(b).or(month_from_name(b).map(|m| m as i64))?, num(c)?, "yyyy-mm-dd"),

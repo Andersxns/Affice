@@ -126,8 +126,20 @@ pub fn adjust_structure(formula: &str, own_sheet: &str, target: &str, axis: Axis
                         if s >= at64 && e < del_end {
                             return Some(ref_error(r));
                         }
-                        let ns = if s >= del_end { s + count } else if s >= at64 { at64 } else { s };
-                        let ne = if e >= del_end { e + count } else if e >= at64 { at64 - 1 } else { e };
+                        let ns = if s >= del_end {
+                            s + count
+                        } else if s >= at64 {
+                            at64
+                        } else {
+                            s
+                        };
+                        let ne = if e >= del_end {
+                            e + count
+                        } else if e >= at64 {
+                            at64 - 1
+                        } else {
+                            e
+                        };
                         set(&mut r2.a, ns as u32);
                         set(b, ne as u32);
                     }
@@ -135,7 +147,11 @@ pub fn adjust_structure(formula: &str, own_sheet: &str, target: &str, axis: Axis
             }
         }
         let text = r2.text();
-        if text == r.text() { None } else { Some(text) }
+        if text == r.text() {
+            None
+        } else {
+            Some(text)
+        }
     })
 }
 

@@ -37,7 +37,13 @@ impl DocFormat {
 }
 
 pub fn open(bytes: &[u8], ext: &str) -> Result<Document> {
-    let fmt = DocFormat::from_ext(ext).unwrap_or(if bytes.starts_with(b"PK") { DocFormat::Docx } else if bytes.starts_with(b"{\\rtf") { DocFormat::Rtf } else { DocFormat::Text });
+    let fmt = DocFormat::from_ext(ext).unwrap_or(if bytes.starts_with(b"PK") {
+        DocFormat::Docx
+    } else if bytes.starts_with(b"{\\rtf") {
+        DocFormat::Rtf
+    } else {
+        DocFormat::Text
+    });
     let mut d = match fmt {
         DocFormat::Native => affice_core::native::read::<Document>("document", bytes)?,
         DocFormat::Docx => docx::read(bytes)?,

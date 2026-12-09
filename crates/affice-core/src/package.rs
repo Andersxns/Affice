@@ -55,10 +55,7 @@ impl Package {
             for r in x.children_named("Relationship") {
                 let target = r.attr("Target").unwrap_or_default();
                 let resolved = if r.attr("TargetMode") == Some("External") { target.to_string() } else { resolve(dir, target) };
-                out.insert(
-                    r.attr("Id").unwrap_or_default().to_string(),
-                    (r.attr("Type").unwrap_or_default().to_string(), resolved),
-                );
+                out.insert(r.attr("Id").unwrap_or_default().to_string(), (r.attr("Type").unwrap_or_default().to_string(), resolved));
             }
         }
         out

@@ -152,10 +152,7 @@ pub fn parse(src: &str) -> Result<Element> {
         stack.last_mut().unwrap().children.push(Node::Element(el));
     }
     let root = stack.pop().unwrap();
-    root.children
-        .into_iter()
-        .find_map(|n| if let Node::Element(e) = n { Some(e) } else { None })
-        .ok_or_else(|| Error::Xml("empty document".into()))
+    root.children.into_iter().find_map(|n| if let Node::Element(e) = n { Some(e) } else { None }).ok_or_else(|| Error::Xml("empty document".into()))
 }
 
 fn push_text(el: &mut Element, s: String) {

@@ -292,7 +292,14 @@ pub fn inline(s: &str) -> Vec<Run> {
                     if inner.starts_with("http") || inner.contains('@') && !inner.contains(' ') {
                         flush!();
                         let n = p.len();
-                        p.insert(n, inner, &CharFmt { link: Some(if inner.contains('@') && !inner.starts_with("http") { format!("mailto:{inner}") } else { inner.into() }), ..fmt.clone() });
+                        p.insert(
+                            n,
+                            inner,
+                            &CharFmt {
+                                link: Some(if inner.contains('@') && !inner.starts_with("http") { format!("mailto:{inner}") } else { inner.into() }),
+                                ..fmt.clone()
+                            },
+                        );
                         i += end + 1;
                         continue;
                     }

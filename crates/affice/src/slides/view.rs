@@ -12,7 +12,20 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, Event, FontId,
 const SIZES: [f32; 17] = [10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 54.0, 60.0, 72.0, 96.0];
 const TEXT_ID: &str = "slide-text";
 const CANVAS_ID: &str = "slides-canvas";
-const SHAPES: [Geom; 12] = [Geom::Rect, Geom::RoundRect, Geom::Ellipse, Geom::Triangle, Geom::Diamond, Geom::Line, Geom::RightArrow, Geom::Chevron, Geom::Pentagon, Geom::Hexagon, Geom::Star5, Geom::WedgeRectCallout];
+const SHAPES: [Geom; 12] = [
+    Geom::Rect,
+    Geom::RoundRect,
+    Geom::Ellipse,
+    Geom::Triangle,
+    Geom::Diamond,
+    Geom::Line,
+    Geom::RightArrow,
+    Geom::Chevron,
+    Geom::Pentagon,
+    Geom::Hexagon,
+    Geom::Star5,
+    Geom::WedgeRectCallout,
+];
 
 fn ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -439,27 +452,45 @@ impl SlidesTab {
 
     pub fn side_panels(&mut self, ctx: &egui::Context, images: &mut ImageCache) {
         let p = pal(ctx);
-        egui::SidePanel::left("slide-list").resizable(true).default_width(180.0).width_range(120.0..=320.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 6))).show(ctx, |ui| {
-            let r = ui.max_rect().expand(6.0);
-            ui.painter().vline(r.right() - 0.5, r.y_range(), stroke(1.0, p.hairline));
-            self.slide_list(ui, images);
-        });
-        egui::SidePanel::right("slide-props").resizable(true).default_width(240.0).width_range(200.0..=380.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(10, 8))).show(ctx, |ui| {
-            let r = ui.max_rect().expand2(vec2(10.0, 8.0));
-            ui.painter().vline(r.left() + 0.5, r.y_range(), stroke(1.0, p.hairline));
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.properties(ui));
-        });
-        if self.show_notes {
-            egui::TopBottomPanel::bottom("slide-notes").resizable(true).default_height(90.0).height_range(40.0..=300.0).frame(egui::Frame::new().fill(p.field).inner_margin(egui::Margin::symmetric(10, 6))).show(ctx, |ui| {
-                let r = ui.max_rect().expand2(vec2(10.0, 6.0));
-                ui.painter().hline(r.x_range(), r.top() + 0.5, stroke(1.0, p.hairline));
-                let mut notes = self.slide().notes.clone();
-                let resp = ui.add_sized(ui.available_size(), egui::TextEdit::multiline(&mut notes).frame(false).hint_text("Speaker notes").id(egui::Id::new("slide-notes-edit")));
-                if resp.changed() {
-                    self.snap_c(ctx);
-                    self.slide_mut().notes = notes;
-                }
+        egui::SidePanel::left("slide-list")
+            .resizable(true)
+            .default_width(180.0)
+            .width_range(120.0..=320.0)
+            .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 6)))
+            .show(ctx, |ui| {
+                let r = ui.max_rect().expand(6.0);
+                ui.painter().vline(r.right() - 0.5, r.y_range(), stroke(1.0, p.hairline));
+                self.slide_list(ui, images);
             });
+        egui::SidePanel::right("slide-props")
+            .resizable(true)
+            .default_width(240.0)
+            .width_range(200.0..=380.0)
+            .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(10, 8)))
+            .show(ctx, |ui| {
+                let r = ui.max_rect().expand2(vec2(10.0, 8.0));
+                ui.painter().vline(r.left() + 0.5, r.y_range(), stroke(1.0, p.hairline));
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.properties(ui));
+            });
+        if self.show_notes {
+            egui::TopBottomPanel::bottom("slide-notes")
+                .resizable(true)
+                .default_height(90.0)
+                .height_range(40.0..=300.0)
+                .frame(egui::Frame::new().fill(p.field).inner_margin(egui::Margin::symmetric(10, 6)))
+                .show(ctx, |ui| {
+                    let r = ui.max_rect().expand2(vec2(10.0, 6.0));
+                    ui.painter().hline(r.x_range(), r.top() + 0.5, stroke(1.0, p.hairline));
+                    let mut notes = self.slide().notes.clone();
+                    let resp = ui.add_sized(
+                        ui.available_size(),
+                        egui::TextEdit::multiline(&mut notes).frame(false).hint_text("Speaker notes").id(egui::Id::new("slide-notes-edit")),
+                    );
+                    if resp.changed() {
+                        self.snap_c(ctx);
+                        self.slide_mut().notes = notes;
+                    }
+                });
         }
     }
 
@@ -477,7 +508,13 @@ impl SlidesTab {
                 let thumb = Rect::from_min_size(pos2(row.left() + 22.0, row.top() + 4.0), vec2(w, h));
                 let active = i == self.cur;
                 let hidden = self.pres.slides[i].hidden;
-                ui.painter().text(pos2(row.left() + 14.0, thumb.top()), Align2::RIGHT_TOP, format!("{}", i + 1), FontId::proportional(11.0), if active { p.text } else { p.muted });
+                ui.painter().text(
+                    pos2(row.left() + 14.0, thumb.top()),
+                    Align2::RIGHT_TOP,
+                    format!("{}", i + 1),
+                    FontId::proportional(11.0),
+                    if active { p.text } else { p.muted },
+                );
                 if ui.is_rect_visible(row) {
                     let mut painter = ui.painter().with_clip_rect(thumb);
                     if hidden {
@@ -486,7 +523,13 @@ impl SlidesTab {
                     let mut rc = Rc { pres: &self.pres, images, ctx: ui.ctx(), mode: Mode::Thumb };
                     render::paint_slide(&painter, &mut rc, &self.pres.slides[i], i + 1, thumb, &|_| Some(Fx::default()));
                 }
-                let border = if active { stroke(2.0, p.accent) } else if resp.hovered() { stroke(1.0, p.strong_line) } else { stroke(1.0, p.hairline) };
+                let border = if active {
+                    stroke(2.0, p.accent)
+                } else if resp.hovered() {
+                    stroke(1.0, p.strong_line)
+                } else {
+                    stroke(1.0, p.hairline)
+                };
                 ui.painter().rect_stroke(thumb, 0.0, border, egui::StrokeKind::Outside);
                 if hidden {
                     ui.painter().line_segment([pos2(row.left() + 4.0, thumb.top() + 14.0), pos2(row.left() + 16.0, thumb.top() + 2.0)], stroke(1.0, p.muted));
@@ -498,7 +541,14 @@ impl SlidesTab {
                     ui.ctx().data_mut(|d| d.insert_temp(drag_id, i));
                 }
                 resp.context_menu(|ui| {
-                    for (l, k) in [("New Slide", 1u8), ("Duplicate Slide", 2), ("Delete Slide", 3), (if hidden { "Show Slide" } else { "Hide Slide" }, 4), ("Move Up", 5), ("Move Down", 6)] {
+                    for (l, k) in [
+                        ("New Slide", 1u8),
+                        ("Duplicate Slide", 2),
+                        ("Delete Slide", 3),
+                        (if hidden { "Show Slide" } else { "Hide Slide" }, 4),
+                        ("Move Up", 5),
+                        ("Move Down", 6),
+                    ] {
                         if ui.button(l).clicked() {
                             action = Some((i, k));
                             ui.close();
@@ -755,7 +805,8 @@ impl SlidesTab {
                 self.snapshot();
                 edit(self, &|s| {
                     s.stroke = c.map(|c| {
-                        let mut st = s.stroke.clone().unwrap_or(Stroke { paint: Paint::Rgb(c), width: 1.5, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None });
+                        let mut st =
+                            s.stroke.clone().unwrap_or(Stroke { paint: Paint::Rgb(c), width: 1.5, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None });
                         st.paint = Paint::Rgb(c);
                         st
                     })
@@ -770,15 +821,18 @@ impl SlidesTab {
             ui.horizontal(|ui| {
                 ui.label("Width");
                 ch |= widgets::num(ui, &mut w, 0.25..=40.0, 0.1, " px").changed();
-                egui::ComboBox::from_id_salt("dash").width(70.0).selected_text(match dash {
-                    Dash::Solid => "Solid",
-                    Dash::Dash => "Dashed",
-                    Dash::Dot => "Dotted",
-                }).show_ui(ui, |ui| {
-                    for (d, l) in [(Dash::Solid, "Solid"), (Dash::Dash, "Dashed"), (Dash::Dot, "Dotted")] {
-                        ch |= ui.selectable_value(&mut dash, d, l).changed();
-                    }
-                });
+                egui::ComboBox::from_id_salt("dash")
+                    .width(70.0)
+                    .selected_text(match dash {
+                        Dash::Solid => "Solid",
+                        Dash::Dash => "Dashed",
+                        Dash::Dot => "Dotted",
+                    })
+                    .show_ui(ui, |ui| {
+                        for (d, l) in [(Dash::Solid, "Solid"), (Dash::Dash, "Dashed"), (Dash::Dot, "Dotted")] {
+                            ch |= ui.selectable_value(&mut dash, d, l).changed();
+                        }
+                    });
             });
             if sh.geom == Geom::Line {
                 ui.horizontal(|ui| {
@@ -1066,7 +1120,16 @@ impl SlidesTab {
         // theme colour row
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            for s in [ThemeSlot::Background, ThemeSlot::Text, ThemeSlot::Accent1, ThemeSlot::Accent2, ThemeSlot::Accent3, ThemeSlot::Accent4, ThemeSlot::Accent5, ThemeSlot::Accent6] {
+            for s in [
+                ThemeSlot::Background,
+                ThemeSlot::Text,
+                ThemeSlot::Accent1,
+                ThemeSlot::Accent2,
+                ThemeSlot::Accent3,
+                ThemeSlot::Accent4,
+                ThemeSlot::Accent5,
+                ThemeSlot::Accent6,
+            ] {
                 let (r, _) = ui.allocate_exact_size(vec2(16.0, 12.0), Sense::hover());
                 ui.painter().rect_filled(r, 1.0, c32(self.pres.theme.color(s)));
                 ui.painter().rect_stroke(r, 1.0, stroke(1.0, pal(ctx).hairline), egui::StrokeKind::Inside);
@@ -1181,7 +1244,9 @@ impl SlidesTab {
             self.canvas_pointer(ui, &resp, slide_rect, k);
             self.text_editor(ui, slide_rect, k);
             if resp.has_focus() && self.edit.is_none() {
-                ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
+                ui.memory_mut(|m| {
+                    m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
+                });
                 self.canvas_keys(ui);
             }
             if self.edit.is_none() {
@@ -1361,7 +1426,8 @@ impl SlidesTab {
                     }
                     // snapping to the slide's edges and centre, and to other objects
                     self.guides.clear();
-                    let boxes: Vec<(f32, f32, f32, f32)> = orig.iter().filter_map(|(id, ox, oy)| find(&self.slide().elements, *id).map(|e| (*ox, *oy, e.w, e.h))).collect();
+                    let boxes: Vec<(f32, f32, f32, f32)> =
+                        orig.iter().filter_map(|(id, ox, oy)| find(&self.slide().elements, *id).map(|e| (*ox, *oy, e.w, e.h))).collect();
                     if !boxes.is_empty() && !ctx.input(|i| i.modifiers.alt) {
                         let l = boxes.iter().map(|b| b.0).fold(f32::MAX, f32::min) + d.x;
                         let t = boxes.iter().map(|b| b.1).fold(f32::MAX, f32::min) + d.y;
@@ -1485,7 +1551,13 @@ impl SlidesTab {
                 Drag::Band { start } => {
                     let r = Rect::from_two_pos(start, sp);
                     if r.width() * k > 2.0 || r.height() * k > 2.0 {
-                        let ids: Vec<u64> = self.slide().elements.iter().filter(|e| r.contains_rect(Rect::from_min_size(pos2(e.x, e.y), vec2(e.w, e.h)))).map(|e| e.id).collect();
+                        let ids: Vec<u64> = self
+                            .slide()
+                            .elements
+                            .iter()
+                            .filter(|e| r.contains_rect(Rect::from_min_size(pos2(e.x, e.y), vec2(e.w, e.h))))
+                            .map(|e| e.id)
+                            .collect();
                         for id in ids {
                             if !self.sel.contains(&id) {
                                 self.sel.push(id);
@@ -1560,7 +1632,11 @@ impl SlidesTab {
                     return;
                 };
                 let header = t.header && r == 0;
-                let col = if header { Some(c32(if self.pres.theme.color(ThemeSlot::Background).is_dark() { self.pres.theme.color(ThemeSlot::Text) } else { Color::WHITE })) } else { None };
+                let col = if header {
+                    Some(c32(if self.pres.theme.color(ThemeSlot::Background).is_dark() { self.pres.theme.color(ThemeSlot::Text) } else { Color::WHITE }))
+                } else {
+                    None
+                };
                 (t.cells[r][c].text.clone(), cr, Some((14.0, col, header)))
             }
             _ => {
@@ -1660,7 +1736,15 @@ impl SlidesTab {
         }
         let out = ui
             .scope_builder(egui::UiBuilder::new().max_rect(field.expand2(vec2(0.0, 2.0))), |ui| {
-                egui::TextEdit::multiline(&mut ed.text).id(id).frame(false).margin(egui::Margin::ZERO).desired_width(area.width()).desired_rows(1).layouter(&mut layouter).lock_focus(true).show(ui)
+                egui::TextEdit::multiline(&mut ed.text)
+                    .id(id)
+                    .frame(false)
+                    .margin(egui::Margin::ZERO)
+                    .desired_width(area.width())
+                    .desired_rows(1)
+                    .layouter(&mut layouter)
+                    .lock_focus(true)
+                    .show(ui)
             })
             .inner;
         if let Some(r) = out.cursor_range {
@@ -2011,7 +2095,13 @@ impl SlidesTab {
                 return;
             }
             if slide_i >= n {
-                ui.painter().text(full.center(), Align2::CENTER_CENTER, "End of slide show. Click to exit.", FontId::proportional(16.0), Color32::from_gray(160));
+                ui.painter().text(
+                    full.center(),
+                    Align2::CENTER_CENTER,
+                    "End of slide show. Click to exit.",
+                    FontId::proportional(16.0),
+                    Color32::from_gray(160),
+                );
                 return;
             }
             let k = (full.width() / self.pres.width).min(full.height() / self.pres.height);
@@ -2078,7 +2168,13 @@ impl SlidesTab {
             };
             render::paint_slide(&p2, &mut rc, slide, slide_i + 1, cur_rect, &fx_for);
             if now - last_move < 2.5 {
-                ui.painter().text(full.right_bottom() - vec2(16.0, 14.0), Align2::RIGHT_BOTTOM, format!("{} / {}   Esc to exit", slide_i + 1, n), FontId::proportional(12.0), Color32::from_gray(120));
+                ui.painter().text(
+                    full.right_bottom() - vec2(16.0, 14.0),
+                    Align2::RIGHT_BOTTOM,
+                    format!("{} / {}   Esc to exit", slide_i + 1, n),
+                    FontId::proportional(12.0),
+                    Color32::from_gray(120),
+                );
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 ctx.set_cursor_icon(CursorIcon::None);

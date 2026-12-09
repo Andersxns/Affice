@@ -604,23 +604,25 @@ pub fn normalize_fn(name: &str) -> String {
 pub fn unparse(e: &Expr) -> String {
     fn prec(e: &Expr) -> u8 {
         match e {
-            Expr::Bin(op, ..) => binop(match op {
-                BinOp::Eq => "=",
-                BinOp::Ne => "<>",
-                BinOp::Lt => "<",
-                BinOp::Le => "<=",
-                BinOp::Gt => ">",
-                BinOp::Ge => ">=",
-                BinOp::Concat => "&",
-                BinOp::Add => "+",
-                BinOp::Sub => "-",
-                BinOp::Mul => "*",
-                BinOp::Div => "/",
-                BinOp::Pow => "^",
-                BinOp::Range => ":",
-            })
-            .unwrap()
-            .1,
+            Expr::Bin(op, ..) => {
+                binop(match op {
+                    BinOp::Eq => "=",
+                    BinOp::Ne => "<>",
+                    BinOp::Lt => "<",
+                    BinOp::Le => "<=",
+                    BinOp::Gt => ">",
+                    BinOp::Ge => ">=",
+                    BinOp::Concat => "&",
+                    BinOp::Add => "+",
+                    BinOp::Sub => "-",
+                    BinOp::Mul => "*",
+                    BinOp::Div => "/",
+                    BinOp::Pow => "^",
+                    BinOp::Range => ":",
+                })
+                .unwrap()
+                .1
+            }
             _ => 10,
         }
     }
@@ -656,15 +658,16 @@ pub fn unparse(e: &Expr) -> String {
         }
         Expr::Call(n, args) => format!("{}({})", n, args.iter().map(unparse).collect::<Vec<_>>().join(",")),
         Expr::Invoke(f, args) => format!("{}({})", wrap(f, true), args.iter().map(unparse).collect::<Vec<_>>().join(",")),
-        Expr::Array(rows) => format!(
-            "{{{}}}",
-            rows.iter().map(|r| r.iter().map(unparse).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";")
-        ),
+        Expr::Array(rows) => format!("{{{}}}", rows.iter().map(|r| r.iter().map(unparse).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join(";")),
     }
 }
 
 fn wrap(e: &Expr, yes: bool) -> String {
-    if yes { format!("({})", unparse(e)) } else { unparse(e) }
+    if yes {
+        format!("({})", unparse(e))
+    } else {
+        unparse(e)
+    }
 }
 
 #[cfg(test)]

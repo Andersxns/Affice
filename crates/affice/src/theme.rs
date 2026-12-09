@@ -90,14 +90,21 @@ pub fn install_fonts(ctx: &egui::Context) {
     add("DejaVu", font!("DejaVuSans.ttf"));
 
     let fallback = ["DejaVu", "emoji-icon-font", "NotoEmoji-Regular"];
-    let fam = |first: &str| -> Vec<String> {
-        std::iter::once(first.to_string()).chain(fallback.iter().map(|s| s.to_string())).collect()
-    };
+    let fam = |first: &str| -> Vec<String> { std::iter::once(first.to_string()).chain(fallback.iter().map(|s| s.to_string())).collect() };
     defs.families.insert(FontFamily::Proportional, fam("Inter"));
     defs.families.insert(FontFamily::Monospace, fam("Mono"));
     for name in [
-        "Inter", "Inter Bold", "Carlito", "Carlito Bold", "Carlito Italic", "Carlito Bold Italic", "Caladea", "Caladea Bold",
-        "Caladea Italic", "Caladea Bold Italic", "Mono",
+        "Inter",
+        "Inter Bold",
+        "Carlito",
+        "Carlito Bold",
+        "Carlito Italic",
+        "Carlito Bold Italic",
+        "Caladea",
+        "Caladea Bold",
+        "Caladea Italic",
+        "Caladea Bold Italic",
+        "Mono",
     ] {
         defs.families.insert(FontFamily::Name(name.into()), fam(name));
     }
@@ -114,9 +121,26 @@ pub fn family(name: &str, bold: bool, italic: bool) -> (FontFamily, bool) {
     let n = name.to_ascii_lowercase();
     let base = if n.contains("mono") || n.contains("courier") || n.contains("consolas") || n.contains("code") {
         "Mono"
-    } else if n.contains("caladea") || n.contains("cambria") || n.contains("times") || n.contains("georgia") || n.contains("garamond") || n.contains("serif") && !n.contains("sans") || n.contains("book") || n.contains("palatino") {
+    } else if n.contains("caladea")
+        || n.contains("cambria")
+        || n.contains("times")
+        || n.contains("georgia")
+        || n.contains("garamond")
+        || n.contains("serif") && !n.contains("sans")
+        || n.contains("book")
+        || n.contains("palatino")
+    {
         "Caladea"
-    } else if n.contains("inter") || n.contains("arial") || n.contains("helvetica") || n.contains("segoe") || n.contains("roboto") || n.contains("dejavu") || n.contains("verdana") || n.contains("open sans") || n.contains("liberation sans") {
+    } else if n.contains("inter")
+        || n.contains("arial")
+        || n.contains("helvetica")
+        || n.contains("segoe")
+        || n.contains("roboto")
+        || n.contains("dejavu")
+        || n.contains("verdana")
+        || n.contains("open sans")
+        || n.contains("liberation sans")
+    {
         "Inter"
     } else {
         "Carlito"

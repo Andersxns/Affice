@@ -378,7 +378,10 @@ fn control(word: &str, param: Option<i32>, star: bool, st: &mut State, p: &mut P
         "listtext" | "pntext" => st.dest = Dest::ListText,
         "header" | "headerr" => st.dest = Dest::Header,
         "footer" | "footerr" => st.dest = Dest::Footer,
-        "headerl" | "headerf" | "footerl" | "footerf" | "footnote" | "annotation" | "object" | "bkmkstart" | "bkmkend" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "xmlnstbl" | "listtable" | "listoverridetable" | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "operator" | "company" | "creatim" | "revtim" | "printim" | "buptim" | "doccomm" | "keywords" | "category" | "manager" | "hlinkbase" | "userprops" | "docvar" | "fchars" | "lchars" | "pnseclvl" | "wgrffmtfilter" | "blipuid" | "sp" | "sn" | "sv" | "shpinst" => {
+        "headerl" | "headerf" | "footerl" | "footerf" | "footnote" | "annotation" | "object" | "bkmkstart" | "bkmkend" | "themedata" | "colorschememapping"
+        | "latentstyles" | "datastore" | "xmlnstbl" | "listtable" | "listoverridetable" | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "operator"
+        | "company" | "creatim" | "revtim" | "printim" | "buptim" | "doccomm" | "keywords" | "category" | "manager" | "hlinkbase" | "userprops" | "docvar"
+        | "fchars" | "lchars" | "pnseclvl" | "wgrffmtfilter" | "blipuid" | "sp" | "sn" | "sv" | "shpinst" => {
             st.skip = true;
             st.dest = Dest::Body;
             if word == "shpinst" {
@@ -603,7 +606,13 @@ pub fn write(doc: &Document) -> String {
             } else if f.script < 0 {
                 ctl.push_str("\\sub");
             }
-            let color = f.color.or(if f.link.is_some() { Some(Color::rgb(5, 99, 193)) } else if d.color != Color::BLACK { Some(d.color) } else { None });
+            let color = f.color.or(if f.link.is_some() {
+                Some(Color::rgb(5, 99, 193))
+            } else if d.color != Color::BLACK {
+                Some(d.color)
+            } else {
+                None
+            });
             if let Some(c) = color {
                 ctl.push_str(&format!("\\cf{}", color_idx(colors, c)));
             }
@@ -672,7 +681,11 @@ pub fn write(doc: &Document) -> String {
                     Align::Right => "\\qr",
                     _ => "",
                 };
-                body.push_str(&format!("\\pard{align}{{\\pict\\{kind}\\picw{nw}\\pich{nh}\\picwgoal{}\\pichgoal{}\n", (img.width * 20.0) as i32, (img.height * 20.0) as i32));
+                body.push_str(&format!(
+                    "\\pard{align}{{\\pict\\{kind}\\picw{nw}\\pich{nh}\\picwgoal{}\\pichgoal{}\n",
+                    (img.width * 20.0) as i32,
+                    (img.height * 20.0) as i32
+                ));
                 for chunk in img.data.chunks(64) {
                     for byte in chunk {
                         body.push_str(&format!("{byte:02x}"));
@@ -702,7 +715,16 @@ pub fn write(doc: &Document) -> String {
     }
     out.push_str("}\n");
     out.push_str(&format!("{{\\info{{\\title {}}}{{\\author {}}}{{\\subject {}}}}}\n", esc(&st.title), esc(&st.author), esc(&st.subject)));
-    out.push_str(&format!("\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\n", (pw * 20.0) as i32, (ph * 20.0) as i32, (m.left * 1440.0) as i32, (m.right * 1440.0) as i32, (m.top * 1440.0) as i32, (m.bottom * 1440.0) as i32, if st.page.landscape { "\\landscape" } else { "" }));
+    out.push_str(&format!(
+        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\n",
+        (pw * 20.0) as i32,
+        (ph * 20.0) as i32,
+        (m.left * 1440.0) as i32,
+        (m.right * 1440.0) as i32,
+        (m.top * 1440.0) as i32,
+        (m.bottom * 1440.0) as i32,
+        if st.page.landscape { "\\landscape" } else { "" }
+    ));
     let hf = |h: &HeaderFooter| {
         let t = if h.left.is_empty() && h.right.is_empty() { h.center.clone() } else { format!("{}\t{}\t{}", h.left, h.center, h.right) };
         esc(&t).replace("{PAGE\\}", "\\chpgn ")
@@ -723,7 +745,9 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip() {
-        let mut d = super::super::markdown::read("# Heading\n\nPlain **bold** *it* café [link](https://example.com)\n\n- a\n- b\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n\nend\n");
+        let mut d = super::super::markdown::read(
+            "# Heading\n\nPlain **bold** *it* café [link](https://example.com)\n\n- a\n- b\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n\nend\n",
+        );
         d.settings.title = "Rtf doc".into();
         let out = write(&d);
         let back = read(&out);

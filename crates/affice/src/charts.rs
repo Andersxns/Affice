@@ -40,7 +40,15 @@ fn nice_step(range: f64, ticks: f64) -> f64 {
     let raw = range / ticks;
     let mag = 10f64.powf(raw.log10().floor());
     let n = raw / mag;
-    let f = if n < 1.5 { 1.0 } else if n < 3.0 { 2.0 } else if n < 7.0 { 5.0 } else { 10.0 };
+    let f = if n < 1.5 {
+        1.0
+    } else if n < 3.0 {
+        2.0
+    } else if n < 7.0 {
+        5.0
+    } else {
+        10.0
+    };
     f * mag
 }
 

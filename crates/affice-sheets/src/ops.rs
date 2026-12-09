@@ -41,7 +41,22 @@ fn shift_range(r: Range, axis: Axis, at: u32, count: i64) -> Option<Range> {
         if a >= at && b < end {
             return None;
         }
-        (if a >= end { a + count } else if a >= at { at } else { a }, if b >= end { b + count } else if b >= at { at - 1 } else { b })
+        (
+            if a >= end {
+                a + count
+            } else if a >= at {
+                at
+            } else {
+                a
+            },
+            if b >= end {
+                b + count
+            } else if b >= at {
+                at - 1
+            } else {
+                b
+            },
+        )
     };
     if nb < na {
         return None;
@@ -298,7 +313,11 @@ pub fn fill(wb: &mut Workbook, sheet: usize, src: Range, target: Range) {
     let (lines, len_src) = if vertical { (src.c1..=src.c2, src.rows()) } else { (src.r1..=src.r2, src.cols()) };
     let forward = if vertical { target.r2 > src.r2 } else { target.c2 > src.c2 };
     let (t_start, t_end) = if vertical {
-        if forward { (src.r2 + 1, target.r2) } else { (target.r1, src.r1.saturating_sub(1)) }
+        if forward {
+            (src.r2 + 1, target.r2)
+        } else {
+            (target.r1, src.r1.saturating_sub(1))
+        }
     } else if forward {
         (src.c2 + 1, target.c2)
     } else {
@@ -318,7 +337,11 @@ pub fn fill(wb: &mut Workbook, sheet: usize, src: Range, target: Range) {
             Some(v) if v.len() == 1 => {
                 let st = wb.style(srcs[0].style).num_fmt();
                 // a lone date steps by a day; a lone number copies
-                if crate::numfmt::is_date_format(st) { Some(1.0) } else { None }
+                if crate::numfmt::is_date_format(st) {
+                    Some(1.0)
+                } else {
+                    None
+                }
             }
             _ => None,
         };
@@ -368,7 +391,8 @@ pub fn sort(wb: &mut Workbook, sheet: usize, range: Range, keys: &[(u32, bool)],
         return;
     }
     let s = &wb.sheets[sheet];
-    let mut rows: Vec<(u32, Vec<Option<Cell>>)> = (r1..=range.r2).map(|r| (r, (range.c1..=range.c2).map(|c| s.cells.get(&CellAddr::new(r, c)).cloned()).collect())).collect();
+    let mut rows: Vec<(u32, Vec<Option<Cell>>)> =
+        (r1..=range.r2).map(|r| (r, (range.c1..=range.c2).map(|c| s.cells.get(&CellAddr::new(r, c)).cloned()).collect())).collect();
     rows.sort_by(|a, b| {
         for (col, desc) in keys {
             let i = (col - range.c1) as usize;
@@ -462,7 +486,11 @@ pub fn find_all(wb: &Workbook, sheet: usize, query: &str, opts: &FindOptions) ->
                     _ => wb.display(si, **a).text,
                 };
                 let text = if opts.match_case { text } else { text.to_lowercase() };
-                if opts.whole_cell { text == q } else { text.contains(&q) }
+                if opts.whole_cell {
+                    text == q
+                } else {
+                    text.contains(&q)
+                }
             })
             .map(|(a, _)| *a)
             .collect();

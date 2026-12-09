@@ -80,7 +80,11 @@ pub fn days_in_month(y: i64, m: u32) -> u32 {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
         _ => {
-            if is_leap(y) { 29 } else { 28 }
+            if is_leap(y) {
+                29
+            } else {
+                28
+            }
         }
     }
 }

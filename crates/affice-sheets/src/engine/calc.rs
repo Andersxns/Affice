@@ -76,9 +76,8 @@ fn recalc_inner(wb: &mut Workbook) -> RecalcReport {
                 Value::Array(arr) if arr.rows * arr.cols > 1 => {
                     let range = Range::new(a.row, a.col, a.row + arr.rows as u32 - 1, a.col + arr.cols as u32 - 1);
                     let sheet = &wb.sheets[si];
-                    let blocked = range.cells().any(|c| {
-                        c != a && (sheet.cells.get(&c).is_some_and(|x| !x.is_blank()) || new_spill[si].contains_key(&c))
-                    }) || range.r2 >= super::address::MAX_ROWS
+                    let blocked = range.cells().any(|c| c != a && (sheet.cells.get(&c).is_some_and(|x| !x.is_blank()) || new_spill[si].contains_key(&c)))
+                        || range.r2 >= super::address::MAX_ROWS
                         || range.c2 >= super::address::MAX_COLS;
                     if blocked {
                         CellValue::Err(ErrorKind::Spill)

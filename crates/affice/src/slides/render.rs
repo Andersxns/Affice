@@ -12,7 +12,9 @@ pub const PT: f32 = 96.0 / 72.0;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode {
     /// The editing canvas: placeholders show their prompt; `skip` is the element whose text is being edited.
-    Edit { skip: Option<super::Target> },
+    Edit {
+        skip: Option<super::Target>,
+    },
     Thumb,
     Show,
 }
@@ -137,10 +139,12 @@ fn triangulate(pts: &[Pos2]) -> Vec<u32> {
     if n < 3 {
         return vec![];
     }
-    let area: f32 = (0..n).map(|i| {
-        let (a, b) = (pts[i], pts[(i + 1) % n]);
-        a.x * b.y - b.x * a.y
-    }).sum();
+    let area: f32 = (0..n)
+        .map(|i| {
+            let (a, b) = (pts[i], pts[(i + 1) % n]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum();
     let ccw = area > 0.0;
     let mut idx: Vec<usize> = (0..n).collect();
     let mut out = Vec::with_capacity((n - 2) * 3);
@@ -310,7 +314,10 @@ pub fn paint_element(p: &Painter, rc: &mut Rc, e: &Element, origin: Pos2, k: f32
         }
         Content::Table(t) => paint_table(p, rc, e.id, t, rect, k),
         Content::Chart(ch) => {
-            let colors: Vec<Color32> = [ThemeSlot::Accent1, ThemeSlot::Accent2, ThemeSlot::Accent3, ThemeSlot::Accent4, ThemeSlot::Accent5, ThemeSlot::Accent6].iter().map(|s| c32(theme.color(*s))).collect();
+            let colors: Vec<Color32> = [ThemeSlot::Accent1, ThemeSlot::Accent2, ThemeSlot::Accent3, ThemeSlot::Accent4, ThemeSlot::Accent5, ThemeSlot::Accent6]
+                .iter()
+                .map(|s| c32(theme.color(*s)))
+                .collect();
             let text = c32(theme.color(ThemeSlot::Text));
             let grid = c32(theme.color(ThemeSlot::Text).lerp(theme.color(ThemeSlot::Background), 0.85));
             let kind = match ch.kind {
@@ -320,7 +327,17 @@ pub fn paint_element(p: &Painter, rc: &mut Rc, e: &Element, origin: Pos2, k: f32
                 m::ChartKind::Pie => charts::Kind::Pie,
                 m::ChartKind::Area => charts::Kind::Area,
             };
-            let chart = charts::Chart { kind, title: &ch.title, categories: &ch.categories, series: &ch.series, legend: ch.legend, colors: &colors, text, grid, background: None };
+            let chart = charts::Chart {
+                kind,
+                title: &ch.title,
+                categories: &ch.categories,
+                series: &ch.series,
+                legend: ch.legend,
+                colors: &colors,
+                text,
+                grid,
+                background: None,
+            };
             charts::paint(p, rect, &chart, k * 1.5);
         }
         Content::Group(g) => {
@@ -523,7 +540,16 @@ pub fn indent_of(p: &TextPara) -> (f32, f32) {
 }
 
 /// Lays a body out paragraph by paragraph at text scale `s`; returns boxes relative to the text area and the height.
-pub fn layout_body(painter: &Painter, pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, width: f32, k: f32, s: f32, table: Option<(f32, Option<Color32>, bool)>) -> (Vec<ParaBox>, f32) {
+pub fn layout_body(
+    painter: &Painter,
+    pres: &Presentation,
+    body: &TextBody,
+    ph: Option<Placeholder>,
+    width: f32,
+    k: f32,
+    s: f32,
+    table: Option<(f32, Option<Color32>, bool)>,
+) -> (Vec<ParaBox>, f32) {
     let defaults = run_defaults(pres, ph, table);
     let px = PT * k * s;
     let mut y = 0.0;
@@ -586,7 +612,15 @@ pub fn layout_body(painter: &Painter, pres: &Presentation, body: &TextBody, ph: 
 }
 
 /// The text scale a body is drawn at: its own scale, reduced further when it is set to shrink and overflows.
-pub fn fit_scale(painter: &Painter, pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, area: Rect, k: f32, table: Option<(f32, Option<Color32>, bool)>) -> f32 {
+pub fn fit_scale(
+    painter: &Painter,
+    pres: &Presentation,
+    body: &TextBody,
+    ph: Option<Placeholder>,
+    area: Rect,
+    k: f32,
+    table: Option<(f32, Option<Color32>, bool)>,
+) -> f32 {
     let mut s = body.scale.clamp(0.1, 1.0);
     if !body.shrink {
         return s;
@@ -603,7 +637,17 @@ pub fn fit_scale(painter: &Painter, pres: &Presentation, body: &TextBody, ph: Op
 
 /// Draws a text body in `area` (unrotated), then rotates it by `rot` around `centre`.
 #[allow(clippy::too_many_arguments)]
-pub fn draw_body(p: &Painter, pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, area: Rect, k: f32, rot: f32, centre: Pos2, table: Option<(f32, Option<Color32>, bool)>) {
+pub fn draw_body(
+    p: &Painter,
+    pres: &Presentation,
+    body: &TextBody,
+    ph: Option<Placeholder>,
+    area: Rect,
+    k: f32,
+    rot: f32,
+    centre: Pos2,
+    table: Option<(f32, Option<Color32>, bool)>,
+) {
     let s = fit_scale(p, pres, body, ph, area, k, table);
     let (boxes, h) = layout_body(p, pres, body, ph, area.width(), k, s, table);
     let top = match body.anchor {
@@ -622,7 +666,15 @@ pub fn draw_body(p: &Painter, pres: &Presentation, body: &TextBody, ph: Option<P
 }
 
 /// Builds a single layout job for editing a body as one string (paragraphs joined by '\n').
-pub fn edit_job(pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, width: f32, k: f32, s: f32, table: Option<(f32, Option<Color32>, bool)>) -> egui::text::LayoutJob {
+pub fn edit_job(
+    pres: &Presentation,
+    body: &TextBody,
+    ph: Option<Placeholder>,
+    width: f32,
+    k: f32,
+    s: f32,
+    table: Option<(f32, Option<Color32>, bool)>,
+) -> egui::text::LayoutJob {
     let defaults = run_defaults(pres, ph, table);
     let px = PT * k * s;
     let mut job = egui::text::LayoutJob::default();
@@ -633,7 +685,11 @@ pub fn edit_job(pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, w
         let mut start = true;
         for r in para.runs.iter().filter(|r| !r.text.is_empty()) {
             let f = text_format(r, &defaults, &pres.theme, px, para.line);
-            job.sections.push(egui::text::LayoutSection { leading_space: if start { tl * k } else { 0.0 }, byte_range: job.text.len()..job.text.len() + r.text.len(), format: f });
+            job.sections.push(egui::text::LayoutSection {
+                leading_space: if start { tl * k } else { 0.0 },
+                byte_range: job.text.len()..job.text.len() + r.text.len(),
+                format: f,
+            });
             job.text.push_str(&r.text);
             start = false;
         }
@@ -644,7 +700,11 @@ pub fn edit_job(pres: &Presentation, body: &TextBody, ph: Option<Placeholder>, w
                 // empty last paragraph: an empty section keeps the line height and indent
                 job.sections.push(egui::text::LayoutSection { leading_space: tl * k, byte_range: job.text.len()..job.text.len(), format: f });
             } else {
-                job.sections.push(egui::text::LayoutSection { leading_space: if start { tl * k } else { 0.0 }, byte_range: job.text.len()..job.text.len() + nl.len(), format: f });
+                job.sections.push(egui::text::LayoutSection {
+                    leading_space: if start { tl * k } else { 0.0 },
+                    byte_range: job.text.len()..job.text.len() + nl.len(),
+                    format: f,
+                });
                 job.text.push_str(nl);
             }
         }

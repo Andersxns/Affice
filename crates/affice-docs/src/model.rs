@@ -663,12 +663,46 @@ impl StyleSet {
             StyleSet::Academic => ("Caladea", "Caladea", Color::BLACK),
         };
         let academic = self == StyleSet::Academic;
-        let normal = StyleDef { font: body.into(), size: if academic { 12.0 } else { 11.0 }, color: Color::BLACK, bold: false, italic: false, before: 0.0, after: if academic { 0.0 } else { 8.0 }, line: if academic { 2.0 } else { 1.15 }, align: Align::Left };
-        let h = |size: f32, before: f32, after: f32, bold: bool, color: Color| StyleDef { font: head.into(), size: if academic { 12.0 } else { size }, color, bold: bold || academic || self != StyleSet::Standard, italic: false, before: if academic { 0.0 } else { before }, after: if academic { 0.0 } else { after }, line: if academic { 2.0 } else { 1.1 }, align: Align::Left };
+        let normal = StyleDef {
+            font: body.into(),
+            size: if academic { 12.0 } else { 11.0 },
+            color: Color::BLACK,
+            bold: false,
+            italic: false,
+            before: 0.0,
+            after: if academic { 0.0 } else { 8.0 },
+            line: if academic { 2.0 } else { 1.15 },
+            align: Align::Left,
+        };
+        let h = |size: f32, before: f32, after: f32, bold: bool, color: Color| StyleDef {
+            font: head.into(),
+            size: if academic { 12.0 } else { size },
+            color,
+            bold: bold || academic || self != StyleSet::Standard,
+            italic: false,
+            before: if academic { 0.0 } else { before },
+            after: if academic { 0.0 } else { after },
+            line: if academic { 2.0 } else { 1.1 },
+            align: Align::Left,
+        };
         match s {
             ParaStyle::Normal => normal,
-            ParaStyle::Title => StyleDef { size: if academic { 12.0 } else { 26.0 }, line: if academic { 2.0 } else { 1.05 }, after: if academic { 0.0 } else { 4.0 }, font: head.into(), align: if academic { Align::Center } else { Align::Left }, bold: academic, ..normal },
-            ParaStyle::Subtitle => StyleDef { size: if academic { 12.0 } else { 13.0 }, color: if academic { Color::BLACK } else { Color::rgb(0x59, 0x59, 0x59) }, after: if academic { 0.0 } else { 12.0 }, align: if academic { Align::Center } else { Align::Left }, ..normal },
+            ParaStyle::Title => StyleDef {
+                size: if academic { 12.0 } else { 26.0 },
+                line: if academic { 2.0 } else { 1.05 },
+                after: if academic { 0.0 } else { 4.0 },
+                font: head.into(),
+                align: if academic { Align::Center } else { Align::Left },
+                bold: academic,
+                ..normal
+            },
+            ParaStyle::Subtitle => StyleDef {
+                size: if academic { 12.0 } else { 13.0 },
+                color: if academic { Color::BLACK } else { Color::rgb(0x59, 0x59, 0x59) },
+                after: if academic { 0.0 } else { 12.0 },
+                align: if academic { Align::Center } else { Align::Left },
+                ..normal
+            },
             ParaStyle::H1 => StyleDef { align: if academic { Align::Center } else { Align::Left }, ..h(16.0, 16.0, 4.0, false, accent) },
             ParaStyle::H2 => h(13.0, 10.0, 3.0, false, accent),
             ParaStyle::H3 => h(12.0, 8.0, 2.0, false, if academic { Color::BLACK } else { Color::rgb(0x1f, 0x37, 0x63) }),
@@ -858,7 +892,8 @@ pub fn list_label(n: u32, level: usize) -> String {
 }
 
 pub fn roman(mut n: u32) -> String {
-    const T: [(u32, &str); 13] = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
+    const T: [(u32, &str); 13] =
+        [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
     let mut s = String::new();
     for (v, r) in T {
         while n >= v {

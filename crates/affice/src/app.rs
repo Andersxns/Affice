@@ -84,7 +84,17 @@ impl AfficeApp {
         theme::install_fonts(&cc.egui_ctx);
         theme::apply_style(&cc.egui_ctx, settings.dark);
         cc.egui_ctx.set_zoom_factor(settings.ui_scale.clamp(0.75, 2.0));
-        let mut app = AfficeApp { tabs: vec![Tab::Start], active: 0, settings, images: ImageCache::default(), dialog: AppDialog::None, quitting: false, allow_close: false, notice: None, pending_close: vec![] };
+        let mut app = AfficeApp {
+            tabs: vec![Tab::Start],
+            active: 0,
+            settings,
+            images: ImageCache::default(),
+            dialog: AppDialog::None,
+            quitting: false,
+            allow_close: false,
+            notice: None,
+            pending_close: vec![],
+        };
         for f in files {
             app.open_path(&f);
         }
@@ -127,7 +137,13 @@ impl AfficeApp {
     }
 
     pub fn open_dialog(&mut self) {
-        let all: Vec<&str> = DOC_EXT.iter().chain(SHEET_EXT).chain(SLIDE_EXT).chain(["xls", "xlsb", "xlsm", "docm", "pptm", "ppsx", "potx", "dotx", "htm", "markdown", "fods", "fodt", "fodp", "ott", "otp"].iter()).copied().collect();
+        let all: Vec<&str> = DOC_EXT
+            .iter()
+            .chain(SHEET_EXT)
+            .chain(SLIDE_EXT)
+            .chain(["xls", "xlsb", "xlsm", "docm", "pptm", "ppsx", "potx", "dotx", "htm", "markdown", "fods", "fodt", "fodp", "ott", "otp"].iter())
+            .copied()
+            .collect();
         if let Some(paths) = rfd::FileDialog::new()
             .add_filter("All supported files", &all)
             .add_filter("Documents", DOC_EXT)
@@ -157,9 +173,15 @@ impl AfficeApp {
         };
         let kind = Kind::from_ext(&ext).unwrap_or_else(|| sniff(&bytes));
         let res: Result<Tab, String> = match kind {
-            Kind::Document => affice_docs::io::open(&bytes, &ext).map(|d| Tab::Doc(Box::new(DocTab::new(d, Some(path.to_path_buf()))))).map_err(|e| e.to_string()),
-            Kind::Spreadsheet => affice_sheets::io::open(&bytes, &ext).map(|w| Tab::Sheet(Box::new(SheetTab::new(w, Some(path.to_path_buf()))))).map_err(|e| e.to_string()),
-            Kind::Presentation => affice_slides::io::open(&bytes, &ext).map(|p| Tab::Slides(Box::new(SlidesTab::new(p, Some(path.to_path_buf()))))).map_err(|e| e.to_string()),
+            Kind::Document => {
+                affice_docs::io::open(&bytes, &ext).map(|d| Tab::Doc(Box::new(DocTab::new(d, Some(path.to_path_buf()))))).map_err(|e| e.to_string())
+            }
+            Kind::Spreadsheet => {
+                affice_sheets::io::open(&bytes, &ext).map(|w| Tab::Sheet(Box::new(SheetTab::new(w, Some(path.to_path_buf()))))).map_err(|e| e.to_string())
+            }
+            Kind::Presentation => {
+                affice_slides::io::open(&bytes, &ext).map(|p| Tab::Slides(Box::new(SlidesTab::new(p, Some(path.to_path_buf()))))).map_err(|e| e.to_string())
+            }
         };
         match res {
             Ok(t) => {
@@ -190,7 +212,11 @@ impl AfficeApp {
                     Kind::Spreadsheet => ("Spreadsheet", SHEET_EXT),
                     Kind::Presentation => ("Presentation", SLIDE_EXT),
                 };
-                let stem = other.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| tab.title().replace(['/', '\\'], "-"));
+                let stem = other
+                    .as_ref()
+                    .and_then(|p| p.file_stem())
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| tab.title().replace(['/', '\\'], "-"));
                 let mut d = rfd::FileDialog::new().set_file_name(format!("{stem}.{}", exts[0]));
                 for e in exts {
                     d = d.add_filter(format!("{name} (.{e})"), &[*e]);
@@ -418,8 +444,23 @@ impl AfficeApp {
         ui.add_enabled_ui(editable, |ui| {
             ui.menu_button("Export", |ui| {
                 let items: &[(&str, &str)] = match self.tabs[idx] {
-                    Tab::Doc(_) => &[("docx", "Word document (.docx)"), ("odt", "OpenDocument text (.odt)"), ("rtf", "Rich text (.rtf)"), ("html", "Web page (.html)"), ("md", "Markdown (.md)"), ("txt", "Plain text (.txt)")],
-                    Tab::Sheet(_) => &[("xlsx", "Excel workbook (.xlsx)"), ("ods", "OpenDocument spreadsheet (.ods)"), ("csv", "CSV, current sheet (.csv)"), ("tsv", "Tab-separated, current sheet (.tsv)"), ("html", "Web page, current sheet (.html)"), ("md", "Markdown table (.md)"), ("json", "JSON, current sheet (.json)")],
+                    Tab::Doc(_) => &[
+                        ("docx", "Word document (.docx)"),
+                        ("odt", "OpenDocument text (.odt)"),
+                        ("rtf", "Rich text (.rtf)"),
+                        ("html", "Web page (.html)"),
+                        ("md", "Markdown (.md)"),
+                        ("txt", "Plain text (.txt)"),
+                    ],
+                    Tab::Sheet(_) => &[
+                        ("xlsx", "Excel workbook (.xlsx)"),
+                        ("ods", "OpenDocument spreadsheet (.ods)"),
+                        ("csv", "CSV, current sheet (.csv)"),
+                        ("tsv", "Tab-separated, current sheet (.tsv)"),
+                        ("html", "Web page, current sheet (.html)"),
+                        ("md", "Markdown table (.md)"),
+                        ("json", "JSON, current sheet (.json)"),
+                    ],
                     Tab::Slides(_) => &[("pptx", "PowerPoint (.pptx)"), ("odp", "OpenDocument presentation (.odp)"), ("txt", "Outline as text (.txt)")],
                     Tab::Start => &[],
                 };
@@ -790,42 +831,48 @@ impl eframe::App for AfficeApp {
         });
         let active = self.active;
         if !matches!(self.tabs[active], Tab::Start) {
-            egui::TopBottomPanel::top("toolbar").exact_height(32.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(ctx, |ui| {
-                // toolbar buttons and menus stay flat until hovered
-                ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
-                match &mut self.tabs[active] {
-                    Tab::Doc(t) => t.toolbar(ui),
-                    Tab::Sheet(t) => t.toolbar(ui),
-                    Tab::Slides(t) => t.toolbar(ui),
-                    Tab::Start => {}
-                }
-                let r = ui.max_rect().expand2(egui::vec2(6.0, 3.0));
-                ui.painter().hline(r.x_range(), r.bottom() - 0.5, crate::theme::stroke(1.0, p.hairline));
-            });
+            egui::TopBottomPanel::top("toolbar").exact_height(32.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(
+                ctx,
+                |ui| {
+                    // toolbar buttons and menus stay flat until hovered
+                    ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
+                    match &mut self.tabs[active] {
+                        Tab::Doc(t) => t.toolbar(ui),
+                        Tab::Sheet(t) => t.toolbar(ui),
+                        Tab::Slides(t) => t.toolbar(ui),
+                        Tab::Start => {}
+                    }
+                    let r = ui.max_rect().expand2(egui::vec2(6.0, 3.0));
+                    ui.painter().hline(r.x_range(), r.bottom() - 0.5, crate::theme::stroke(1.0, p.hairline));
+                },
+            );
         }
         if self.settings.show_status_bar {
             let notice = self.notice.clone().filter(|(_, t)| ctx.input(|i| i.time) - t < 4.0);
-            egui::TopBottomPanel::bottom("status").exact_height(24.0).frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(10, 2))).show(ctx, |ui| {
-                let r = ui.max_rect().expand2(egui::vec2(10.0, 2.0));
-                ui.painter().hline(r.x_range(), r.top() + 0.5, crate::theme::stroke(1.0, p.hairline));
-                ui.horizontal_centered(|ui| {
-                    ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
-                    ui.visuals_mut().override_text_color = Some(p.muted);
-                    match &self.tabs[active] {
-                        Tab::Doc(t) => t.status(ui),
-                        Tab::Sheet(t) => t.status(ui),
-                        Tab::Slides(t) => t.status(ui),
-                        Tab::Start => {
-                            ui.label("Ready");
+            egui::TopBottomPanel::bottom("status")
+                .exact_height(24.0)
+                .frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(10, 2)))
+                .show(ctx, |ui| {
+                    let r = ui.max_rect().expand2(egui::vec2(10.0, 2.0));
+                    ui.painter().hline(r.x_range(), r.top() + 0.5, crate::theme::stroke(1.0, p.hairline));
+                    ui.horizontal_centered(|ui| {
+                        ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+                        ui.visuals_mut().override_text_color = Some(p.muted);
+                        match &self.tabs[active] {
+                            Tab::Doc(t) => t.status(ui),
+                            Tab::Sheet(t) => t.status(ui),
+                            Tab::Slides(t) => t.status(ui),
+                            Tab::Start => {
+                                ui.label("Ready");
+                            }
                         }
-                    }
-                    if let Some((n, _)) = notice {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(n);
-                        });
-                    }
+                        if let Some((n, _)) = notice {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(n);
+                            });
+                        }
+                    });
                 });
-            });
         }
         match &mut self.tabs[active] {
             Tab::Doc(t) => t.side_panels(ctx),
@@ -834,11 +881,13 @@ impl eframe::App for AfficeApp {
             Tab::Start => {}
         }
         let mut start_action = None;
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(if matches!(self.tabs[active], Tab::Start) { p.panel } else { p.desk })).show(ctx, |ui| match &mut self.tabs[active] {
-            Tab::Start => start_action = crate::start::show(ui, &self.settings),
-            Tab::Doc(t) => t.canvas(ui, &mut self.images),
-            Tab::Sheet(t) => t.central(ui),
-            Tab::Slides(t) => t.central(ui, &mut self.images),
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(if matches!(self.tabs[active], Tab::Start) { p.panel } else { p.desk })).show(ctx, |ui| {
+            match &mut self.tabs[active] {
+                Tab::Start => start_action = crate::start::show(ui, &self.settings),
+                Tab::Doc(t) => t.canvas(ui, &mut self.images),
+                Tab::Sheet(t) => t.central(ui),
+                Tab::Slides(t) => t.central(ui, &mut self.images),
+            }
         });
         match &mut self.tabs[active] {
             Tab::Doc(t) => t.dialogs(ctx),

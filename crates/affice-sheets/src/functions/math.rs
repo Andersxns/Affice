@@ -112,7 +112,13 @@ pub fn register(r: &mut Registry) {
     r.scalar("ABS", 1, 1, |a| num(n(a, 0)?.abs()));
     r.scalar("SIGN", 1, 1, |a| {
         let x = n(a, 0)?;
-        num(if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 })
+        num(if x > 0.0 {
+            1.0
+        } else if x < 0.0 {
+            -1.0
+        } else {
+            0.0
+        })
     });
     r.scalar("INT", 1, 1, |a| num(n(a, 0)?.floor()));
     r.scalar("TRUNC", 1, 2, |a| {
@@ -221,20 +227,36 @@ pub fn register(r: &mut Registry) {
     });
     r.scalar("SQRT", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x < 0.0 { Err(ErrorKind::Num) } else { num(x.sqrt()) }
+        if x < 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.sqrt())
+        }
     });
     r.scalar("SQRTPI", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x < 0.0 { Err(ErrorKind::Num) } else { num((x * PI).sqrt()) }
+        if x < 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num((x * PI).sqrt())
+        }
     });
     r.scalar("EXP", 1, 1, |a| num(n(a, 0)?.exp()));
     r.scalar("LN", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x <= 0.0 { Err(ErrorKind::Num) } else { num(x.ln()) }
+        if x <= 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.ln())
+        }
     });
     r.scalar("LOG10", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x <= 0.0 { Err(ErrorKind::Num) } else { num(x.log10()) }
+        if x <= 0.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.log10())
+        }
     });
     r.scalar("LOG", 1, 2, |a| {
         let x = n(a, 0)?;
@@ -253,16 +275,28 @@ pub fn register(r: &mut Registry) {
     r.scalar("TAN", 1, 1, |a| num(n(a, 0)?.tan()));
     r.scalar("ASIN", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x.abs() > 1.0 { Err(ErrorKind::Num) } else { num(x.asin()) }
+        if x.abs() > 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.asin())
+        }
     });
     r.scalar("ACOS", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x.abs() > 1.0 { Err(ErrorKind::Num) } else { num(x.acos()) }
+        if x.abs() > 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.acos())
+        }
     });
     r.scalar("ATAN", 1, 1, |a| num(n(a, 0)?.atan()));
     r.scalar("ATAN2", 2, 2, |a| {
         let (x, y) = (n(a, 0)?, n(a, 1)?);
-        if x == 0.0 && y == 0.0 { Err(ErrorKind::Div0) } else { num(y.atan2(x)) }
+        if x == 0.0 && y == 0.0 {
+            Err(ErrorKind::Div0)
+        } else {
+            num(y.atan2(x))
+        }
     });
     r.scalar("SINH", 1, 1, |a| num(n(a, 0)?.sinh()));
     r.scalar("COSH", 1, 1, |a| num(n(a, 0)?.cosh()));
@@ -270,19 +304,35 @@ pub fn register(r: &mut Registry) {
     r.scalar("ASINH", 1, 1, |a| num(n(a, 0)?.asinh()));
     r.scalar("ACOSH", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x < 1.0 { Err(ErrorKind::Num) } else { num(x.acosh()) }
+        if x < 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.acosh())
+        }
     });
     r.scalar("ATANH", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x.abs() >= 1.0 { Err(ErrorKind::Num) } else { num(x.atanh()) }
+        if x.abs() >= 1.0 {
+            Err(ErrorKind::Num)
+        } else {
+            num(x.atanh())
+        }
     });
     r.scalar("COT", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x == 0.0 { Err(ErrorKind::Div0) } else { num(1.0 / x.tan()) }
+        if x == 0.0 {
+            Err(ErrorKind::Div0)
+        } else {
+            num(1.0 / x.tan())
+        }
     });
     r.scalar("CSC", 1, 1, |a| {
         let x = n(a, 0)?;
-        if x == 0.0 { Err(ErrorKind::Div0) } else { num(1.0 / x.sin()) }
+        if x == 0.0 {
+            Err(ErrorKind::Div0)
+        } else {
+            num(1.0 / x.sin())
+        }
     });
     r.scalar("SEC", 1, 1, |a| num(1.0 / n(a, 0)?.cos()));
     r.scalar("DEGREES", 1, 1, |a| num(n(a, 0)?.to_degrees()));
@@ -345,7 +395,11 @@ pub fn register(r: &mut Registry) {
             }
             Value::num(v.iter().fold(1.0, |l, x| {
                 let x = x.trunc();
-                if l == 0.0 || x == 0.0 { 0.0 } else { l * x / gcd(l, x) }
+                if l == 0.0 || x == 0.0 {
+                    0.0
+                } else {
+                    l * x / gcd(l, x)
+                }
             }))
             .into()
         }
@@ -356,7 +410,21 @@ pub fn register(r: &mut Registry) {
         if !(0..=3999).contains(&x) {
             return Err(ErrorKind::Value);
         }
-        let table = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
+        let table = [
+            (1000, "M"),
+            (900, "CM"),
+            (500, "D"),
+            (400, "CD"),
+            (100, "C"),
+            (90, "XC"),
+            (50, "L"),
+            (40, "XL"),
+            (10, "X"),
+            (9, "IX"),
+            (5, "V"),
+            (4, "IV"),
+            (1, "I"),
+        ];
         let mut s = String::new();
         for (v, sym) in table {
             while x >= v {
@@ -424,7 +492,11 @@ pub fn register(r: &mut Registry) {
 /// Rounds away tiny binary representation errors before ceil/floor/trunc.
 fn fix(x: f64) -> f64 {
     let r = x.round();
-    if (x - r).abs() < 1e-9 * x.abs().max(1.0) { r } else { x }
+    if (x - r).abs() < 1e-9 * x.abs().max(1.0) {
+        r
+    } else {
+        x
+    }
 }
 
 pub fn round(x: f64, d: i32) -> f64 {
@@ -600,7 +672,11 @@ fn aggregate_fn(f: i64, v: &[f64], k: Option<f64>) -> Value {
     let n = v.len() as f64;
     match f {
         1 => {
-            if v.is_empty() { Value::Err(ErrorKind::Div0) } else { Value::num(mean(v)) }
+            if v.is_empty() {
+                Value::Err(ErrorKind::Div0)
+            } else {
+                Value::num(mean(v))
+            }
         }
         2 | 3 => Value::Num(n),
         4 => Value::num(v.iter().cloned().fold(f64::NEG_INFINITY, f64::max).max(if v.is_empty() { 0.0 } else { f64::NEG_INFINITY })),
@@ -667,10 +743,14 @@ fn det(mut m: Vec<Vec<f64>>) -> f64 {
 
 fn inverse(m: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
     let n = m.len();
-    let mut a: Vec<Vec<f64>> = m.into_iter().enumerate().map(|(i, mut r)| {
-        r.extend((0..n).map(|j| if i == j { 1.0 } else { 0.0 }));
-        r
-    }).collect();
+    let mut a: Vec<Vec<f64>> = m
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut r)| {
+            r.extend((0..n).map(|j| if i == j { 1.0 } else { 0.0 }));
+            r
+        })
+        .collect();
     for c in 0..n {
         let p = (c..n).max_by(|&x, &y| a[x][c].abs().partial_cmp(&a[y][c].abs()).unwrap())?;
         if a[p][c].abs() < 1e-12 {

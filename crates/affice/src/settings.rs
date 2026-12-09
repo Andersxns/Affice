@@ -50,10 +50,7 @@ impl Settings {
         if std::env::var_os("AFFICE_NO_SETTINGS").is_some() {
             return Settings::default();
         }
-        config_dir()
-            .and_then(|d| std::fs::read(d.join("settings.json")).ok())
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        config_dir().and_then(|d| std::fs::read(d.join("settings.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
     pub fn save(&self) {

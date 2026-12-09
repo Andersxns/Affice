@@ -71,7 +71,11 @@ fn xmatch(x: &Value, v: &[Value], match_mode: i32, search_mode: i32) -> Option<u
                 None => Some(i),
                 Some(b) => {
                     let better = if match_mode == -1 { y.compare(&v[b]) == Ordering::Greater } else { y.compare(&v[b]) == Ordering::Less };
-                    if better { Some(i) } else { Some(b) }
+                    if better {
+                        Some(i)
+                    } else {
+                        Some(b)
+                    }
                 }
             };
         }
@@ -92,7 +96,11 @@ pub fn register(r: &mut Registry) {
         let (keys, res) = if a.len() > 2 {
             (if t.rows >= t.cols { t.col_vec(0) } else { t.row_vec(0) }, {
                 let r = ev.array(&a[2]);
-                if r.rows >= r.cols { r.col_vec(0) } else { r.row_vec(0) }
+                if r.rows >= r.cols {
+                    r.col_vec(0)
+                } else {
+                    r.row_vec(0)
+                }
             })
         } else if t.rows >= t.cols {
             (t.col_vec(0), t.col_vec(t.cols - 1))
@@ -111,7 +119,13 @@ pub fn register(r: &mut Registry) {
             return err(ErrorKind::NA);
         }
         let mode = opt_num(ev, a, 2, 1.0).unwrap_or(1.0);
-        let mode = if mode > 0.0 { 1 } else if mode < 0.0 { -1 } else { 0 };
+        let mode = if mode > 0.0 {
+            1
+        } else if mode < 0.0 {
+            -1
+        } else {
+            0
+        };
         crate::engine::eval::map1(x, |x| match match_pos(x, &t.data, mode, mode == 0) {
             Some(i) => Value::Num(i as f64 + 1.0),
             None => Value::Err(ErrorKind::NA),
@@ -142,7 +156,11 @@ pub fn register(r: &mut Registry) {
         match xmatch(&x, &keys.data, mm, sm) {
             Some(i) => {
                 if vertical {
-                    if ret.cols == 1 { ret.data[i].clone().into() } else { arr(Array::row(ret.row_vec(i))) }
+                    if ret.cols == 1 {
+                        ret.data[i].clone().into()
+                    } else {
+                        arr(Array::row(ret.row_vec(i)))
+                    }
                 } else if ret.rows == 1 {
                     ret.data[i].clone().into()
                 } else {
@@ -280,7 +298,11 @@ pub fn register(r: &mut Registry) {
         let s = if a1 {
             format!("{}{}{}{}", if ca { "$" } else { "" }, col_name(c as u32 - 1), if ra { "$" } else { "" }, r as u32)
         } else {
-            format!("R{}C{}", if ra { format!("{}", r as u32) } else { format!("[{}]", r as u32) }, if ca { format!("{}", c as u32) } else { format!("[{}]", c as u32) })
+            format!(
+                "R{}C{}",
+                if ra { format!("{}", r as u32) } else { format!("[{}]", r as u32) },
+                if ca { format!("{}", c as u32) } else { format!("[{}]", c as u32) }
+            )
         };
         let s = match a.get(4) {
             Some(e) if *e != Expr::Missing => format!("{}!{}", quote_sheet(&ev.text(e).unwrap_or_default()), s),
@@ -337,7 +359,11 @@ pub fn register(r: &mut Registry) {
         let mut rows: Vec<Vec<Value>> = (0..t.rows).map(|r| t.row_vec(r)).collect();
         rows.sort_by(|x, y| {
             let o = sort_cmp(&x[idx - 1], &y[idx - 1]);
-            if desc { o.reverse() } else { o }
+            if desc {
+                o.reverse()
+            } else {
+                o
+            }
         });
         let out = Array::new(t.rows, t.cols, rows.into_iter().flatten().collect());
         arr(if by_col { out.transpose() } else { out })
@@ -374,7 +400,9 @@ pub fn register(r: &mut Registry) {
         let once = matches!(a.get(2).map(|e| ev.boolean(e)), Some(Ok(true)));
         let t = if by_col { t.transpose() } else { t };
         let rows: Vec<Vec<Value>> = (0..t.rows).map(|r| t.row_vec(r)).collect();
-        let key = |r: &Vec<Value>| r.iter().map(|v| format!("{}|{}", std::mem::discriminant(v).hash_code(), v.display().to_lowercase())).collect::<Vec<_>>().join("\u{1}");
+        let key = |r: &Vec<Value>| {
+            r.iter().map(|v| format!("{}|{}", std::mem::discriminant(v).hash_code(), v.display().to_lowercase())).collect::<Vec<_>>().join("\u{1}")
+        };
         let mut counts = std::collections::HashMap::new();
         for r in &rows {
             *counts.entry(key(r)).or_insert(0) += 1;
@@ -457,7 +485,9 @@ pub fn register(r: &mut Registry) {
     r.raw("DSUM", 3, 3, |ev, a| db(ev, a, |v| Value::num(v.iter().sum())));
     r.raw("DAVERAGE", 3, 3, |ev, a| db(ev, a, |v| if v.is_empty() { Value::Err(ErrorKind::Div0) } else { Value::num(v.iter().sum::<f64>() / v.len() as f64) }));
     r.raw("DCOUNT", 3, 3, |ev, a| db(ev, a, |v| Value::Num(v.len() as f64)));
-    r.raw("DMAX", 3, 3, |ev, a| db(ev, a, |v| Value::num(v.iter().cloned().fold(f64::NEG_INFINITY, f64::max).max(if v.is_empty() { 0.0 } else { f64::NEG_INFINITY }))));
+    r.raw("DMAX", 3, 3, |ev, a| {
+        db(ev, a, |v| Value::num(v.iter().cloned().fold(f64::NEG_INFINITY, f64::max).max(if v.is_empty() { 0.0 } else { f64::NEG_INFINITY })))
+    });
     r.raw("DMIN", 3, 3, |ev, a| db(ev, a, |v| Value::num(if v.is_empty() { 0.0 } else { v.iter().cloned().fold(f64::INFINITY, f64::min) })));
     r.raw("DPRODUCT", 3, 3, |ev, a| db(ev, a, |v| Value::num(v.iter().product())));
     r.raw("DSTDEV", 3, 3, |ev, a| db(ev, a, |v| super::stats::variance(v, true).map(|x| Value::num(x.sqrt())).unwrap_or(Value::Err(ErrorKind::Div0))));

@@ -1,9 +1,9 @@
 //! PowerPoint presentations (.pptx).
 
+use crate::model::Element as El;
 use crate::model::*;
 use affice_core::package::{Package, PackageWriter};
 use affice_core::xml::{escape, Element as X};
-use crate::model::Element as El;
 use affice_core::{Color, Error, Result};
 use std::collections::{BTreeMap, HashMap};
 
@@ -23,7 +23,10 @@ fn paint_of(el: &X, tc: &ThemeCtx) -> Option<Paint> {
     for c in el.elements() {
         let (base, slot): (Option<Color>, Option<ThemeSlot>) = match c.local() {
             "srgbClr" => (c.attr("val").and_then(Color::parse), None),
-            "sysClr" => (c.attr("lastClr").and_then(Color::parse).or_else(|| if c.attr("val") == Some("window") { Some(Color::WHITE) } else { Some(Color::BLACK) }), None),
+            "sysClr" => (
+                c.attr("lastClr").and_then(Color::parse).or_else(|| if c.attr("val") == Some("window") { Some(Color::WHITE) } else { Some(Color::BLACK) }),
+                None,
+            ),
             "prstClr" => (c.attr("val").and_then(Color::parse), None),
             "scrgbClr" => {
                 let f = |k: &str| (c.attr_f64(k).unwrap_or(0.0) / 100000.0 * 255.0) as u8;
@@ -31,10 +34,13 @@ fn paint_of(el: &X, tc: &ThemeCtx) -> Option<Paint> {
             }
             "schemeClr" => {
                 let v = c.attr("val").unwrap_or("tx1");
-                (None, ThemeSlot::from_ooxml(v).or(match v {
-                    "phClr" => Some(ThemeSlot::Accent1),
-                    _ => None,
-                }))
+                (
+                    None,
+                    ThemeSlot::from_ooxml(v).or(match v {
+                        "phClr" => Some(ThemeSlot::Accent1),
+                        _ => None,
+                    }),
+                )
             }
             _ => continue,
         };
@@ -55,7 +61,13 @@ fn paint_of(el: &X, tc: &ThemeCtx) -> Option<Paint> {
             }
         }
         // brightness: positive lightens toward white, negative darkens toward black
-        let mut bright = if lum_off > 0.0 { lum_off } else if lum_mod < 1.0 { -(1.0 - lum_mod) } else { 0.0 };
+        let mut bright = if lum_off > 0.0 {
+            lum_off
+        } else if lum_mod < 1.0 {
+            -(1.0 - lum_mod)
+        } else {
+            0.0
+        };
         if let Some(s) = shade {
             bright = -(1.0 - s);
         }
@@ -94,7 +106,10 @@ fn fill_of(sppr: &X, tc: &ThemeCtx, ctx: &SlideCtx) -> Option<Fill> {
             "noFill" => return Some(Fill::None),
             "solidFill" => return paint_of(c, tc).map(Fill::Solid),
             "gradFill" => {
-                let mut stops: Vec<(f32, Paint)> = c.child("gsLst").map(|g| g.children_named("gs").filter_map(|s| Some((s.attr_f64("pos").unwrap_or(0.0) as f32 / 100000.0, paint_of(s, tc)?))).collect()).unwrap_or_default();
+                let mut stops: Vec<(f32, Paint)> = c
+                    .child("gsLst")
+                    .map(|g| g.children_named("gs").filter_map(|s| Some((s.attr_f64("pos").unwrap_or(0.0) as f32 / 100000.0, paint_of(s, tc)?))).collect())
+                    .unwrap_or_default();
                 stops.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
                 let angle = c.child("lin").and_then(|l| l.attr_f64("ang")).map(|a| a as f32 / 60000.0).unwrap_or(90.0);
                 if stops.len() >= 2 {
@@ -287,9 +302,7 @@ fn read_text(tx: &X, tc: &ThemeCtx, ctx: &SlideCtx, defaults: &TextDefaults) -> 
             para.before = pp.child("spcBef").and_then(|l| l.child("spcPts")).and_then(|s| s.attr_f64("val")).map(|v| v as f32 / 100.0);
             para.after = pp.child("spcAft").and_then(|l| l.child("spcPts")).and_then(|s| s.attr_f64("val")).map(|v| v as f32 / 100.0);
         }
-        para.align = align_of(ppr.and_then(|pp| pp.attr("algn")))
-            .or_else(|| d.level_align.get(para.level as usize).copied().flatten())
-            .unwrap_or(HAlign::Left);
+        para.align = align_of(ppr.and_then(|pp| pp.attr("algn"))).or_else(|| d.level_align.get(para.level as usize).copied().flatten()).unwrap_or(HAlign::Left);
         para.bullet = d.bullets.get(para.level as usize).cloned().flatten();
         if let Some(pp) = ppr {
             if pp.child("buNone").is_some() {
@@ -423,7 +436,12 @@ fn find_ph<'a>(list: &'a [PhInfo], kind: &str, idx: Option<&str>) -> Option<&'a 
 fn read_xfrm(x: &X) -> (f32, f32, f32, f32) {
     let off = x.child("off");
     let ext = x.child("ext");
-    (emu(off.and_then(|o| o.attr_f64("x"))), emu(off.and_then(|o| o.attr_f64("y"))), emu(ext.and_then(|o| o.attr_f64("cx"))), emu(ext.and_then(|o| o.attr_f64("cy"))))
+    (
+        emu(off.and_then(|o| o.attr_f64("x"))),
+        emu(off.and_then(|o| o.attr_f64("y"))),
+        emu(ext.and_then(|o| o.attr_f64("cx"))),
+        emu(ext.and_then(|o| o.attr_f64("cy"))),
+    )
 }
 
 struct Reader<'a> {
@@ -490,7 +508,13 @@ impl Reader<'_> {
         }
         let style = sp.child("style");
         let style_fill = style.and_then(|s| s.child("fillRef")).filter(|f| f.attr("idx") != Some("0")).and_then(|f| paint_of(f, &self.tc)).map(Fill::Solid);
-        let style_line = style.and_then(|s| s.child("lnRef")).filter(|f| f.attr("idx") != Some("0")).and_then(|f| paint_of(f, &self.tc)).map(|p| Stroke { paint: p, width: 1.0, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None });
+        let style_line = style.and_then(|s| s.child("lnRef")).filter(|f| f.attr("idx") != Some("0")).and_then(|f| paint_of(f, &self.tc)).map(|p| Stroke {
+            paint: p,
+            width: 1.0,
+            dash: Dash::Solid,
+            head: Arrow::None,
+            tail: Arrow::None,
+        });
         let style_font = style.and_then(|s| s.child("fontRef")).and_then(|f| paint_of(f, &self.tc));
         if style_font.is_some() && defaults.color.is_none() {
             defaults.color = style_font;
@@ -524,10 +548,13 @@ impl Reader<'_> {
         let bf = pic.child("blipFill")?;
         let rid = bf.child("blip").and_then(|b| b.attr("r:embed"))?;
         let data = self.ctx.media(rid)?;
-        let crop = bf.child("srcRect").map(|r| {
-            let g = |k: &str| r.attr_f64(k).unwrap_or(0.0) as f32 / 100000.0;
-            [g("l"), g("t"), g("r"), g("b")]
-        }).unwrap_or_default();
+        let crop = bf
+            .child("srcRect")
+            .map(|r| {
+                let g = |k: &str| r.attr_f64(k).unwrap_or(0.0) as f32 / 100000.0;
+                [g("l"), g("t"), g("r"), g("b")]
+            })
+            .unwrap_or_default();
         let stroke = sppr.and_then(|s| s.child("ln")).and_then(|l| stroke_of(l, &self.tc)).flatten();
         if pic.find("nvPr").and_then(|n| n.child("ph")).is_some() && el.w == 0.0 {
             if let Some(info) = self.phs.iter().find(|p| p.kind == "pic" || p.kind == "body") {
@@ -549,7 +576,10 @@ impl Reader<'_> {
                 rows.push(emu(tr.attr_f64("h")));
                 let mut row = Vec::new();
                 for tc in tr.children_named("tc") {
-                    let text = tc.child("txBody").map(|b| read_text(b, &self.tc, &self.ctx, &TextDefaults { size: Some(14.0), ..Default::default() })).unwrap_or_default();
+                    let text = tc
+                        .child("txBody")
+                        .map(|b| read_text(b, &self.tc, &self.ctx, &TextDefaults { size: Some(14.0), ..Default::default() }))
+                        .unwrap_or_default();
                     let fill = tc.child("tcPr").and_then(|p| p.child("solidFill")).and_then(|f| paint_of(f, &self.tc));
                     let merged = tc.attr_bool("hMerge").unwrap_or(false) || tc.attr_bool("vMerge").unwrap_or(false);
                     row.push(Cell {
@@ -621,7 +651,12 @@ impl Reader<'_> {
             .map(|x| {
                 let o = x.child("chOff");
                 let e = x.child("chExt");
-                (emu(o.and_then(|o| o.attr_f64("x"))), emu(o.and_then(|o| o.attr_f64("y"))), emu(e.and_then(|o| o.attr_f64("cx"))), emu(e.and_then(|o| o.attr_f64("cy"))))
+                (
+                    emu(o.and_then(|o| o.attr_f64("x"))),
+                    emu(o.and_then(|o| o.attr_f64("y"))),
+                    emu(e.and_then(|o| o.attr_f64("cx"))),
+                    emu(e.and_then(|o| o.attr_f64("cy"))),
+                )
             })
             .unwrap_or((el.x, el.y, el.w, el.h));
         let mut kids = Vec::new();
@@ -756,7 +791,11 @@ fn read_chart(x: &X) -> ChartData {
         pts.iter().map(|p| (p.attr_f64("idx").unwrap_or(0.0) as usize, p.child("v").map(|v| v.text()).unwrap_or_default())).collect()
     };
     for (si, ser) in chart.children_named("ser").enumerate() {
-        let name = cache(ser.child("tx")).first().map(|x| x.1.clone()).or_else(|| ser.child("tx").and_then(|t| t.child("v")).map(|v| v.text())).unwrap_or_else(|| format!("Series {}", si + 1));
+        let name = cache(ser.child("tx"))
+            .first()
+            .map(|x| x.1.clone())
+            .or_else(|| ser.child("tx").and_then(|t| t.child("v")).map(|v| v.text()))
+            .unwrap_or_else(|| format!("Series {}", si + 1));
         if si == 0 {
             let cats = cache(ser.child("cat").or(ser.child("xVal")));
             let n = cats.iter().map(|c| c.0 + 1).max().unwrap_or(0);
@@ -785,7 +824,19 @@ fn read_theme(x: &X) -> Theme {
     let mut t = Theme::default();
     t.name = x.attr("name").unwrap_or("Theme").into();
     if let Some(cs) = x.find("clrScheme") {
-        for (k, slot) in [("lt1", ThemeSlot::Background), ("dk1", ThemeSlot::Text), ("lt2", ThemeSlot::Background2), ("dk2", ThemeSlot::Text2), ("accent1", ThemeSlot::Accent1), ("accent2", ThemeSlot::Accent2), ("accent3", ThemeSlot::Accent3), ("accent4", ThemeSlot::Accent4), ("accent5", ThemeSlot::Accent5), ("accent6", ThemeSlot::Accent6), ("hlink", ThemeSlot::Link)] {
+        for (k, slot) in [
+            ("lt1", ThemeSlot::Background),
+            ("dk1", ThemeSlot::Text),
+            ("lt2", ThemeSlot::Background2),
+            ("dk2", ThemeSlot::Text2),
+            ("accent1", ThemeSlot::Accent1),
+            ("accent2", ThemeSlot::Accent2),
+            ("accent3", ThemeSlot::Accent3),
+            ("accent4", ThemeSlot::Accent4),
+            ("accent5", ThemeSlot::Accent5),
+            ("accent6", ThemeSlot::Accent6),
+            ("hlink", ThemeSlot::Link),
+        ] {
             if let Some(Paint::Rgb(c)) = cs.child(k).and_then(|e| paint_of(e, &tc)) {
                 t.set(slot, c);
             }
@@ -822,7 +873,8 @@ pub fn read(bytes: &[u8]) -> Result<Presentation> {
         pres.height = emu(sz.attr_f64("cy")).max(100.0);
     }
     // theme via the first master
-    let master_part = px.child("sldMasterIdLst").and_then(|l| l.elements().next()).and_then(|m| m.attr("r:id")).and_then(|id| prels.get(id)).map(|(_, t)| t.clone());
+    let master_part =
+        px.child("sldMasterIdLst").and_then(|l| l.elements().next()).and_then(|m| m.attr("r:id")).and_then(|id| prels.get(id)).map(|(_, t)| t.clone());
     let theme_part = prels.values().find(|(t, _)| t.ends_with("/theme")).map(|(_, t)| t.clone());
     if let Some(t) = theme_part.and_then(|p| pkg.xml(&p).ok()) {
         pres.theme = read_theme(&t);
@@ -908,7 +960,15 @@ pub fn read(bytes: &[u8]) -> Result<Presentation> {
         }
         next_id = r.next_id;
         // drop empty placeholders (they only show prompts in PowerPoint's editor)
-        let mut slide = Slide { elements: els, background: bg.filter(|b| *b != pres.background), notes: String::new(), transition: Transition::default(), animations: vec![], hidden: sx.attr("show") == Some("0"), layout: layout_kind };
+        let mut slide = Slide {
+            elements: els,
+            background: bg.filter(|b| *b != pres.background),
+            notes: String::new(),
+            transition: Transition::default(),
+            animations: vec![],
+            hidden: sx.attr("show") == Some("0"),
+            layout: layout_kind,
+        };
         if let Some(t) = sx.child("transition").or_else(|| sx.find("transition")) {
             let kind = t.elements().next().map(|e| e.local().to_string()).unwrap_or_default();
             slide.transition.kind = match kind.as_str() {
@@ -934,11 +994,17 @@ pub fn read(bytes: &[u8]) -> Result<Presentation> {
                         let is_body = sp.find("ph").is_some_and(|p| p.attr("type").is_none_or(|t| t == "body"));
                         if is_body {
                             if let Some(tx) = sp.child("txBody") {
-                                slide.notes = tx.children_named("p").map(|p| {
-                                    let mut v = Vec::new();
-                                    p.find_all("t", &mut v);
-                                    v.iter().map(|t| t.text()).collect::<String>()
-                                }).collect::<Vec<_>>().join("\n").trim().to_string();
+                                slide.notes = tx
+                                    .children_named("p")
+                                    .map(|p| {
+                                        let mut v = Vec::new();
+                                        p.find_all("t", &mut v);
+                                        v.iter().map(|t| t.text()).collect::<String>()
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                                    .trim()
+                                    .to_string();
                             }
                         }
                     }
@@ -1044,7 +1110,15 @@ fn text_xml(t: &TextBody, pres: &Presentation, ph: Option<Placeholder>, out: &mu
         VAlign::Middle => "ctr",
         VAlign::Bottom => "b",
     };
-    let fit = if t.shrink { if t.scale < 1.0 { format!("<a:normAutofit fontScale=\"{}\"/>", (t.scale * 100000.0) as i64) } else { "<a:normAutofit/>".into() } } else { String::new() };
+    let fit = if t.shrink {
+        if t.scale < 1.0 {
+            format!("<a:normAutofit fontScale=\"{}\"/>", (t.scale * 100000.0) as i64)
+        } else {
+            "<a:normAutofit/>".into()
+        }
+    } else {
+        String::new()
+    };
     let mut s = format!(
         "<{tag}><a:bodyPr wrap=\"{}\" lIns=\"{}\" tIns=\"{}\" rIns=\"{}\" bIns=\"{}\" rtlCol=\"0\" anchor=\"{anchor}\">{fit}</a:bodyPr><a:lstStyle/>",
         if t.wrap { "square" } else { "none" },
@@ -1060,7 +1134,13 @@ fn text_xml(t: &TextBody, pres: &Presentation, ph: Option<Placeholder>, out: &mu
             HAlign::Right => "r",
             HAlign::Justify => "just",
         };
-        let indent = if p.bullet.is_some() { format!(" marL=\"{}\" indent=\"-285750\"", 285750 + p.level as i64 * 457200) } else if p.level > 0 { format!(" marL=\"{}\"", p.level as i64 * 457200) } else { " marL=\"0\" indent=\"0\"".into() };
+        let indent = if p.bullet.is_some() {
+            format!(" marL=\"{}\" indent=\"-285750\"", 285750 + p.level as i64 * 457200)
+        } else if p.level > 0 {
+            format!(" marL=\"{}\"", p.level as i64 * 457200)
+        } else {
+            " marL=\"0\" indent=\"0\"".into()
+        };
         s.push_str(&format!("<a:p><a:pPr lvl=\"{}\" algn=\"{algn}\"{indent}>", p.level));
         if let Some(l) = p.line {
             s.push_str(&format!("<a:lnSpc><a:spcPct val=\"{}\"/></a:lnSpc>", (l * 100000.0) as i64));
@@ -1097,11 +1177,19 @@ fn text_xml(t: &TextBody, pres: &Presentation, ph: Option<Placeholder>, out: &mu
                 _ => Paint::theme(ThemeSlot::Text),
             });
             let font = r.font.clone().unwrap_or(dfont.clone());
-            let link = r.link.as_ref().map(|l| {
-                let id = out.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", l, true);
-                format!("<a:hlinkClick r:id=\"{id}\"/>")
-            }).unwrap_or_default();
-            format!("<a:rPr{a} dirty=\"0\"><a:solidFill>{}</a:solidFill><a:latin typeface=\"{f}\"/><a:cs typeface=\"{f}\"/>{link}</a:rPr>", paint_xml(&color), f = escape(&font))
+            let link = r
+                .link
+                .as_ref()
+                .map(|l| {
+                    let id = out.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", l, true);
+                    format!("<a:hlinkClick r:id=\"{id}\"/>")
+                })
+                .unwrap_or_default();
+            format!(
+                "<a:rPr{a} dirty=\"0\"><a:solidFill>{}</a:solidFill><a:latin typeface=\"{f}\"/><a:cs typeface=\"{f}\"/>{link}</a:rPr>",
+                paint_xml(&color),
+                f = escape(&font)
+            )
         };
         for r in &p.runs {
             if r.text.contains("‹#›") {
@@ -1173,13 +1261,17 @@ fn chart_xml(c: &ChartData, theme: &Theme) -> String {
         let col = theme.color(accents[i % 6]).hex6().trim_start_matches('#').to_uppercase();
         s.push_str(&format!("<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${}$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{}</c:v></c:pt></c:strCache></c:strRef></c:tx>", affice_core_col(i + 1), esc(name)));
         if c.kind == ChartKind::Line {
-            s.push_str(&format!("<c:spPr><a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"{col}\"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>"));
+            s.push_str(&format!(
+                "<c:spPr><a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"{col}\"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>"
+            ));
         } else if c.kind != ChartKind::Pie {
             s.push_str(&format!("<c:spPr><a:solidFill><a:srgbClr val=\"{col}\"/></a:solidFill></c:spPr>"));
         } else {
             for k in 0..vals.len() {
                 let pc = theme.color(accents[k % 6]).hex6().trim_start_matches('#').to_uppercase();
-                s.push_str(&format!("<c:dPt><c:idx val=\"{k}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{pc}\"/></a:solidFill></c:spPr></c:dPt>"));
+                s.push_str(&format!(
+                    "<c:dPt><c:idx val=\"{k}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{pc}\"/></a:solidFill></c:spPr></c:dPt>"
+                ));
             }
         }
         if c.kind == ChartKind::Column || c.kind == ChartKind::Bar {
@@ -1254,9 +1346,14 @@ fn element_xml(el: &El, out: &mut Out, cx: &mut Ctx, idn: &mut u32) -> String {
             let nv = if is_line {
                 format!("<p:nvCxnSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>")
             } else {
-                format!("<p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr{}/><p:nvPr>{}</p:nvPr></p:nvSpPr>", if s.textbox && ph.is_none() { " txBox=\"1\"" } else { "" }, ph.clone().unwrap_or_default())
+                format!(
+                    "<p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr{}/><p:nvPr>{}</p:nvPr></p:nvSpPr>",
+                    if s.textbox && ph.is_none() { " txBox=\"1\"" } else { "" },
+                    ph.clone().unwrap_or_default()
+                )
             };
-            let geom = if s.custom.is_empty() { format!("<a:prstGeom prst=\"{}\"><a:avLst/></a:prstGeom>", s.geom.prst()) } else { custom_xml(&s.custom, el.w, el.h) };
+            let geom =
+                if s.custom.is_empty() { format!("<a:prstGeom prst=\"{}\"><a:avLst/></a:prstGeom>", s.geom.prst()) } else { custom_xml(&s.custom, el.w, el.h) };
             let fill = fill_xml(&s.fill, out, &mut cx.media_count);
             let line = stroke_xml(&s.stroke);
             let text = if is_line { String::new() } else { text_xml(&s.text, cx.pres, el.placeholder, out, "p:txBody") };
@@ -1264,7 +1361,17 @@ fn element_xml(el: &El, out: &mut Out, cx: &mut Ctx, idn: &mut u32) -> String {
         }
         Content::Picture(p) => {
             let rid = out.image(&p.data, &mut cx.media_count);
-            let crop = if p.crop != [0.0; 4] { format!("<a:srcRect l=\"{}\" t=\"{}\" r=\"{}\" b=\"{}\"/>", (p.crop[0] * 100000.0) as i64, (p.crop[1] * 100000.0) as i64, (p.crop[2] * 100000.0) as i64, (p.crop[3] * 100000.0) as i64) } else { String::new() };
+            let crop = if p.crop != [0.0; 4] {
+                format!(
+                    "<a:srcRect l=\"{}\" t=\"{}\" r=\"{}\" b=\"{}\"/>",
+                    (p.crop[0] * 100000.0) as i64,
+                    (p.crop[1] * 100000.0) as i64,
+                    (p.crop[2] * 100000.0) as i64,
+                    (p.crop[3] * 100000.0) as i64
+                )
+            } else {
+                String::new()
+            };
             let line = if p.stroke.is_some() { stroke_xml(&p.stroke) } else { String::new() };
             format!("<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"{rid}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>{line}</p:spPr></p:pic>", xfrm(el, "a:xfrm"))
         }
@@ -1304,11 +1411,25 @@ fn element_xml(el: &El, out: &mut Out, cx: &mut Ctx, idn: &mut u32) -> String {
                             r.size.get_or_insert(14.0);
                         }
                     }
-                    let fill = c.fill.or(if t.header && ri == 0 { Some(Paint::theme(ThemeSlot::Accent1)) } else if t.banded && ri % 2 == 1 { Some(Paint::Theme(ThemeSlot::Accent1, 0.8)) } else if t.banded { Some(Paint::Theme(ThemeSlot::Accent1, 0.9)) } else { None });
+                    let fill = c.fill.or(if t.header && ri == 0 {
+                        Some(Paint::theme(ThemeSlot::Accent1))
+                    } else if t.banded && ri % 2 == 1 {
+                        Some(Paint::Theme(ThemeSlot::Accent1, 0.8))
+                    } else if t.banded {
+                        Some(Paint::Theme(ThemeSlot::Accent1, 0.9))
+                    } else {
+                        None
+                    });
                     let fill = fill.map(|p| format!("<a:solidFill>{}</a:solidFill>", paint_xml(&p))).unwrap_or_default();
                     let border = format!("<a:lnL w=\"6350\"><a:solidFill><a:srgbClr val=\"{c}\"/></a:solidFill></a:lnL><a:lnR w=\"6350\"><a:solidFill><a:srgbClr val=\"{c}\"/></a:solidFill></a:lnR><a:lnT w=\"6350\"><a:solidFill><a:srgbClr val=\"{c}\"/></a:solidFill></a:lnT><a:lnB w=\"6350\"><a:solidFill><a:srgbClr val=\"{c}\"/></a:solidFill></a:lnB>", c = theme.color(ThemeSlot::Background).hex6().trim_start_matches('#').to_uppercase());
                     let tx = text_xml(&body, cx.pres, None, out, "a:txBody");
-                    s.push_str(&format!("<a:tc{attrs}>{tx}<a:tcPr marL=\"{}\" marR=\"{}\" marT=\"{}\" marB=\"{}\">{border}{fill}</a:tcPr></a:tc>", e(c.text.inset[0]), e(c.text.inset[2]), e(c.text.inset[1]), e(c.text.inset[3])));
+                    s.push_str(&format!(
+                        "<a:tc{attrs}>{tx}<a:tcPr marL=\"{}\" marR=\"{}\" marT=\"{}\" marB=\"{}\">{border}{fill}</a:tcPr></a:tc>",
+                        e(c.text.inset[0]),
+                        e(c.text.inset[2]),
+                        e(c.text.inset[1]),
+                        e(c.text.inset[3])
+                    ));
                 }
                 s.push_str("</a:tr>");
             }
@@ -1324,8 +1445,16 @@ fn element_xml(el: &El, out: &mut Out, cx: &mut Ctx, idn: &mut u32) -> String {
         }
         Content::Group(kids) => {
             let inner: String = kids.iter().map(|k| element_xml(k, out, cx, idn)).collect();
-            let x = format!("<a:xfrm><a:off x=\"{0}\" y=\"{1}\"/><a:ext cx=\"{2}\" cy=\"{3}\"/><a:chOff x=\"{0}\" y=\"{1}\"/><a:chExt cx=\"{2}\" cy=\"{3}\"/></a:xfrm>", e(el.x), e(el.y), e(el.w), e(el.h));
-            format!("<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>{x}</p:grpSpPr>{inner}</p:grpSp>")
+            let x = format!(
+                "<a:xfrm><a:off x=\"{0}\" y=\"{1}\"/><a:ext cx=\"{2}\" cy=\"{3}\"/><a:chOff x=\"{0}\" y=\"{1}\"/><a:chExt cx=\"{2}\" cy=\"{3}\"/></a:xfrm>",
+                e(el.x),
+                e(el.y),
+                e(el.w),
+                e(el.h)
+            );
+            format!(
+                "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>{x}</p:grpSpPr>{inner}</p:grpSp>"
+            )
         }
     }
 }
@@ -1371,7 +1500,11 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
         let mut out = Out { media: vec![], rels: vec![], charts: vec![] };
         let mut idn = 1u32;
         let shapes: String = s.elements.iter().map(|el| element_xml(el, &mut out, &mut cx, &mut idn)).collect();
-        let bg = s.background.as_ref().map(|b| format!("<p:bg><p:bgPr>{}<a:effectLst/></p:bgPr></p:bg>", fill_xml(b, &mut out, &mut cx.media_count))).unwrap_or_default();
+        let bg = s
+            .background
+            .as_ref()
+            .map(|b| format!("<p:bg><p:bgPr>{}<a:effectLst/></p:bgPr></p:bg>", fill_xml(b, &mut out, &mut cx.media_count)))
+            .unwrap_or_default();
         let mut footer = String::new();
         if pres.slide_numbers {
             idn += 1;
@@ -1392,7 +1525,13 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
                     TransitionKind::Zoom => "<p:zoom/>",
                     TransitionKind::None => "",
                 };
-                let spd = if s.transition.duration <= 0.5 { "fast" } else if s.transition.duration >= 1.0 { "slow" } else { "med" };
+                let spd = if s.transition.duration <= 0.5 {
+                    "fast"
+                } else if s.transition.duration >= 1.0 {
+                    "slow"
+                } else {
+                    "med"
+                };
                 let adv = s.transition.auto_advance.map(|a| format!(" advTm=\"{}\"", (a * 1000.0) as i64)).unwrap_or_default();
                 format!("<p:transition spd=\"{spd}\"{adv}>{inner}</p:transition>")
             }
@@ -1402,7 +1541,8 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
         // notes
         let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>");
         if !s.notes.is_empty() {
-            let rid = out.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide", &format!("../notesSlides/notesSlide{n}.xml"), false);
+            let rid =
+                out.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide", &format!("../notesSlides/notesSlide{n}.xml"), false);
             let _ = rid;
             let paras: String = s.notes.lines().map(|l| format!("<a:p><a:r><a:rPr lang=\"en-US\" dirty=\"0\"/><a:t>{}</a:t></a:r></a:p>", escape(l))).collect();
             let notes = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:notes {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image Placeholder 1\"/><p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"sldImg\"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>{paras}</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>");
@@ -1411,21 +1551,32 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
             ct_over.push_str(&format!("<Override PartName=\"/ppt/notesSlides/notesSlide{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml\"/>"));
         }
         for (id, ty, target, ext) in &out.rels {
-            rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{}\"{}/>", escape(target), if *ext { " TargetMode=\"External\"" } else { "" }));
+            rels.push_str(&format!(
+                "<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{}\"{}/>",
+                escape(target),
+                if *ext { " TargetMode=\"External\"" } else { "" }
+            ));
         }
         rels.push_str("</Relationships>");
         pkg.add(&format!("ppt/slides/slide{n}.xml"), xml.as_bytes())?;
         pkg.add(&format!("ppt/slides/_rels/slide{n}.xml.rels"), rels.as_bytes())?;
-        ct_over.push_str(&format!("<Override PartName=\"/ppt/slides/slide{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>"));
+        ct_over.push_str(&format!(
+            "<Override PartName=\"/ppt/slides/slide{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>"
+        ));
         slide_entries.push_str(&format!("<p:sldId id=\"{}\" r:id=\"rId{}\"/>", 255 + n, n + 10));
-        pres_rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide{n}.xml\"/>", n + 10));
+        pres_rels.push_str(&format!(
+            "<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide{n}.xml\"/>",
+            n + 10
+        ));
         all_media.extend(out.media);
         all_charts.extend(out.charts);
     }
     let has_notes = pres.slides.iter().any(|s| !s.notes.is_empty());
     for (name, x) in &all_charts {
         pkg.add(&format!("ppt/charts/{name}"), x.as_bytes())?;
-        ct_over.push_str(&format!("<Override PartName=\"/ppt/charts/{name}\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"));
+        ct_over.push_str(&format!(
+            "<Override PartName=\"/ppt/charts/{name}\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+        ));
     }
     all_media.extend(master_out.media.clone());
     for (name, data) in &all_media {
@@ -1438,7 +1589,9 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
         mrels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{target}\"/>"));
     }
     mrels.push_str("</Relationships>");
-    let lvl = |i: usize, sz: i64| format!("<a:lvl{i}pPr marL=\"{}\" indent=\"-228600\" algn=\"l\"><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/><a:defRPr sz=\"{sz}\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill><a:latin typeface=\"+mn-lt\"/></a:defRPr></a:lvl{i}pPr>", 228600 + (i as i64 - 1) * 457200);
+    let lvl = |i: usize, sz: i64| {
+        format!("<a:lvl{i}pPr marL=\"{}\" indent=\"-228600\" algn=\"l\"><a:spcBef><a:spcPts val=\"600\"/></a:spcBef><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/><a:defRPr sz=\"{sz}\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill><a:latin typeface=\"+mn-lt\"/></a:defRPr></a:lvl{i}pPr>", 228600 + (i as i64 - 1) * 457200)
+    };
     let body_levels: String = (1..=5).map(|i| lvl(i, (2200 - (i as i64 - 1) * 200).max(1200))).collect();
     let master = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:sldMaster {NS}><p:cSld><p:bg><p:bgPr>{master_bg}<a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title Placeholder 1\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Click to edit title</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Text Placeholder 2\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl=\"0\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Click to edit text</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>{CLR_MAP}<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle><a:lvl1pPr algn=\"l\"><a:defRPr sz=\"3600\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill><a:latin typeface=\"{}\"/></a:defRPr></a:lvl1pPr></p:titleStyle><p:bodyStyle>{body_levels}</p:bodyStyle><p:otherStyle><a:lvl1pPr><a:defRPr sz=\"1800\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>",
         e(88.0 * pres.width / DEFAULT_W), e(38.0 * pres.height / DEFAULT_H), e(1104.0 * pres.width / DEFAULT_W), e(140.0 * pres.height / DEFAULT_H),
@@ -1483,16 +1636,62 @@ mod tests {
         }
         let mut s = p.new_slide(Layout::TitleAndContent);
         if let Some(t) = s.elements[1].text_mut() {
-            t.paras = vec![TextPara { bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Point one") }, TextPara { level: 1, bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Sub point") }];
+            t.paras = vec![
+                TextPara { bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Point one") },
+                TextPara { level: 1, bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Sub point") },
+            ];
         }
         s.notes = "Speaker notes".into();
         s.transition.kind = TransitionKind::Fade;
         let id = p.id();
-        s.elements.push(El { id, x: 100.0, y: 100.0, w: 200.0, h: 100.0, rot: 30.0, flip_h: false, flip_v: false, placeholder: None, name: String::new(), content: Content::Shape(Shape { geom: Geom::Ellipse, custom: vec![], fill: Fill::Solid(Paint::theme(ThemeSlot::Accent2)), stroke: None, text: TextBody::plain("In shape"), textbox: false }) });
+        s.elements.push(El {
+            id,
+            x: 100.0,
+            y: 100.0,
+            w: 200.0,
+            h: 100.0,
+            rot: 30.0,
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: String::new(),
+            content: Content::Shape(Shape {
+                geom: Geom::Ellipse,
+                custom: vec![],
+                fill: Fill::Solid(Paint::theme(ThemeSlot::Accent2)),
+                stroke: None,
+                text: TextBody::plain("In shape"),
+                textbox: false,
+            }),
+        });
         let id = p.id();
-        s.elements.push(El { id, x: 400.0, y: 300.0, w: 400.0, h: 200.0, rot: 0.0, flip_h: false, flip_v: false, placeholder: None, name: String::new(), content: Content::Table(SlideTable::new(2, 3, 400.0, 200.0)) });
+        s.elements.push(El {
+            id,
+            x: 400.0,
+            y: 300.0,
+            w: 400.0,
+            h: 200.0,
+            rot: 0.0,
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: String::new(),
+            content: Content::Table(SlideTable::new(2, 3, 400.0, 200.0)),
+        });
         let id = p.id();
-        s.elements.push(El { id, x: 700.0, y: 100.0, w: 400.0, h: 300.0, rot: 0.0, flip_h: false, flip_v: false, placeholder: None, name: String::new(), content: Content::Chart(ChartData::sample()) });
+        s.elements.push(El {
+            id,
+            x: 700.0,
+            y: 100.0,
+            w: 400.0,
+            h: 300.0,
+            rot: 0.0,
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: String::new(),
+            content: Content::Chart(ChartData::sample()),
+        });
         p.slides.push(s);
         let bytes = write(&p).unwrap();
         let back = read(&bytes).unwrap();

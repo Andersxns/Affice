@@ -1,71 +1,70 @@
 # Contributing to Affice
 
-Thanks for helping make Affice better! This guide explains how to run the app, how the code is organised and what we look for in a pull request.
+Thanks for helping make Affice better! This guide explains how to build the app, how the code is organised and what we look for in a pull request.
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org/) 22 or newer.
+You need [Rust](https://rustup.rs/) 1.88 or newer. On Linux, install the xkbcommon development files too (`libxkbcommon-dev` on Debian and Ubuntu, `libxkbcommon-devel` on Fedora).
 
 ```bash
-npm install
-npm run dev        # Electron app with hot reload
-npm run dev:web    # just the interface, in your browser (no file system or printing)
+cargo run
 ```
 
 Before opening a pull request, run:
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+cargo fmt --all
 ```
 
-The [Build workflow](.github/workflows/build.yml) runs the same checks on every push and pull request.
+```bash
+cargo test --workspace
+```
+
+The [Build workflow](.github/workflows/build.yml) checks formatting, runs the tests and builds a release on every push and pull request.
 
 ## How the code is organised
 
+Affice is a Cargo workspace. The four library crates know nothing about the interface, so file formats and the formula engine can be tested on their own.
+
+| Crate | What lives there |
+| --- | --- |
+| `crates/affice-core` | Colours, XML and zip helpers and the native file container shared by the other crates. |
+| `crates/affice-docs` | The document model (`model.rs`) and the readers and writers in `io/`: DOCX, ODT, RTF, HTML, Markdown and plain text. |
+| `crates/affice-sheets` | The workbook model, the formula parser and evaluator (`engine/`), the functions grouped by category (`functions/`), number formats (`numfmt.rs`), sheet operations (`ops.rs`) and XLSX, ODS and CSV (`io/`). |
+| `crates/affice-slides` | The presentation model and PPTX and ODP (`io/`). |
+| `crates/affice` | The desktop app, built with [egui](https://github.com/emilk/egui): the window, tabs and menus (`app.rs`), the start screen, the theme and shared controls (`theme.rs`, `widgets.rs`), charts, templates and one folder per editor (`doc/`, `sheet/`, `slides/`). |
+
+Other folders:
+
 | Folder | What lives there |
 | --- | --- |
-| `electron/` | The main process: windows, file dialogs and file associations, the settings store (`store.ts`), printing and PDF export (`print.ts`) and LibreOffice conversions for legacy formats (`convert.ts`). `preload.ts` exposes a small, typed API to the interface. |
-| `src/app/` | The app shell: title bar and tabs, the workspace store, File backstage, settings, command palette and save/open logic (`fileOps.ts`, `actions.ts`). |
-| `src/home/` | The dashboard. |
-| `src/docs/` | **Documents**: the TipTap/ProseMirror editor, pagination, ribbon, dialogs and the readers and writers in `formats/` (DOCX, ODT, RTF, HTML, Markdown, EPUB). |
-| `src/sheets/` | **Sheets**: the formula engine (`engine/`, with functions grouped by category in `engine/functions/`), the workbook model, the canvas grid (`grid/`), charts, number formats and file formats (`formats/`). |
-| `src/slides/` | **Slides**: the presentation model (`model.ts`), preset shapes (`geometry.ts`), designs and layouts (`themes.ts`), the renderer (`render/`), the editing canvas and ribbon (`editor/`), the slide show (`show/`) and PPTX/HTML/PDF/PNG formats (`formats/`). |
-| `src/ui/` | Shared controls: ribbon, menus, popovers, dialogs, colour pickers, toasts and tooltips. |
-| `src/lib/` | Format registry (`formats.ts`), bundled font registry, platform bridge and helpers. |
-| `src/shared/` | Types shared by the main process and the interface. |
-| `src/styles/` | Design tokens (`tokens.css`), the shell and shared component styles. |
-| `tests/` | Unit tests (Vitest). |
-| `build/` | Icons, installer artwork and file-type icons used by electron-builder. |
-| `scripts/` | Build helpers: bundling the main process, the dev launcher, the font registry generator and the icon generator. |
-
-Each editor is loaded on demand, so a change to Sheets doesn't make Documents slower to open.
+| `assets/fonts/` | The fonts built into the app. |
+| `build/` | The app icon in several sizes (`icon.ico` is embedded in the Windows program by `crates/affice/build.rs`), file-type icons and the logo source. |
+| `packaging/linux/` | The desktop entry and install script that go in the Linux `.tar.gz`. |
+| `docs/` | Screenshots and release notes. |
 
 ## Guidelines
 
-- **Match the surrounding code.** TypeScript is strict (no unused locals or parameters). Two-space indentation, single quotes, semicolons and trailing commas.
-- **Keep the interface easy.** Use plain, friendly words in labels and messages, give every icon-only button a tooltip, and make sure new ribbon groups still fit at 1024 pixels wide (give wide groups a `collapse` priority and an `icon` so they can fold into a button).
-- **Respect older machines.** Animations must honour the motion setting (`data-motion` on the root element) and performance mode (`data-perf`). Avoid work on every keystroke that grows with document size.
-- **File formats are the heart of Affice.** When you change a reader or writer, round-trip real files: open them, save them, and check the result in Microsoft Office or LibreOffice (`soffice --headless --convert-to pdf file.pptx` makes a quick visual check easy). Never drop content silently; if a format can't keep something, say so to the user.
+- **Match the surrounding code.** Run `cargo fmt --all` (the settings are in `rustfmt.toml`) and keep the build free of warnings.
+- **Keep the interface plain.** Use short, plain words in labels and messages, use the colours and spacing from `theme.rs`, and give every button that has no text a tooltip.
+- **Stay fast.** Avoid work on every frame that grows with the size of the document; cache layouts and only draw what is visible.
+- **File formats are the heart of Affice.** When you change a reader or writer, round-trip real files: open them, save them, and check the result in Microsoft Office or LibreOffice (`soffice --headless --convert-to pdf file.pptx` makes a quick visual check easy). The `convert_doc` and `convert_slides` examples (`cargo run -p affice-docs --example convert_doc -- in.docx out.odt`) convert files without the interface. Never drop content silently; if a format can't keep something, say so to the user.
 - **No network calls.** Affice works offline and must never send documents or usage data anywhere.
-- **Tests.** Add unit tests for engine code (formulas, number formats, parsers). For editor changes, describe how you tested in the pull request.
+- **Tests.** Add tests for library code (formulas, number formats, readers and writers). For interface changes, describe how you tested in the pull request.
 
 ## Adding things
 
-- **A spreadsheet function:** add a `define({ name, category, min, max, syntax, desc, … })` call to the matching file in `src/sheets/engine/functions/`, then add cases to `tests/engine.test.ts`.
-- **A template:** add it to `src/templates/catalog.ts` and build it in the editor's `templates.ts`.
-- **A slide design:** add an entry to `DESIGNS` in `src/slides/themes.ts` (colours, fonts, background and decoration shapes).
-- **A font:** add the `@fontsource` package and run `node scripts/gen-fonts.mjs` to regenerate `src/lib/fonts.generated.ts`.
-- **Icons:** edit the sources in `build/logo-source/` and run `npm run icons`.
+- **A spreadsheet function:** register it in the `register` function of the matching file in `crates/affice-sheets/src/functions/` with `r.scalar(...)` or `r.raw(...)`, and add cases to `crates/affice-sheets/tests/formulas.rs`.
+- **A template:** add it to `TEMPLATES` in `crates/affice/src/templates.rs` and build it in `document`, `workbook` or `presentation` there.
+- **A font:** put the file in `assets/fonts/` and add it to the font list in `crates/affice/src/theme.rs`.
 
-## Releasing
+## Releases
 
-Update `version` in `package.json`, write the release notes in `docs/releases/v1.2.0.md` (see the earlier versions there), commit, then push a tag such as `v1.2.0`. The Build workflow creates the Windows installers (x64, 32-bit and ARM64, plus a portable app) and the Linux packages (AppImage, .deb, .rpm and .tar.gz) and publishes them as a GitHub release with checksums.
+1. Change `version` in the workspace `Cargo.toml` and run `cargo build` so `Cargo.lock` follows.
+2. Optionally write the release notes in `docs/releases/v<version>.md`; a `<!-- signing -->` line there is replaced with a sentence saying whether the Windows program is signed.
+3. Push a tag `v<version>`. The Build workflow checks the tag matches the version, builds the packages, signs the Windows program if SignPath is set up, and publishes the release.
 
-When code signing is set up, the workflow sends the Windows installers to SignPath and waits up to four hours for an approver to approve the signing request in SignPath, then publishes the release with the signed installers. If nobody approves it in time, re-run the failed jobs once you can.
-
-### Setting up code signing (once)
+## Setting up code signing (once)
 
 Windows releases are signed through [SignPath Foundation](https://signpath.org), which signs open-source projects for free. Its conditions are on [signpath.org/terms](https://signpath.org/terms); the [code signing policy](README.md#code-signing-policy) in the README is the one it asks projects to publish.
 
@@ -81,8 +80,8 @@ Windows releases are signed through [SignPath Foundation](https://signpath.org),
    - the variable `SIGNPATH_ORGANIZATION_ID`: the SignPath organization ID;
    - if yours differ from the defaults, the variables `SIGNPATH_PROJECT_SLUG` (`affice`) and `SIGNPATH_SIGNING_POLICY_SLUG` (`release-signing`).
 
-Until `SIGNPATH_ORGANIZATION_ID` is set, releases are published with unsigned Windows installers, and their notes say so. To try the whole process first, set `SIGNPATH_SIGNING_POLICY_SLUG` to your test signing policy and push a test tag.
+Until `SIGNPATH_ORGANIZATION_ID` is set, releases are published with an unsigned Windows program, and their notes say so. To try the whole process first, set `SIGNPATH_SIGNING_POLICY_SLUG` to your test signing policy and push a test tag.
 
 ## Reporting bugs
 
-Please include your operating system, the Affice version (**Home → About**), what you did, what you expected and what happened. If a file doesn't open or save correctly, attach a small sample file if you can share it.
+Please include your operating system, the Affice version (**Help → About Affice**), what you did, what you expected and what happened. If a file doesn't open or save correctly, attach a small sample file if you can share it.

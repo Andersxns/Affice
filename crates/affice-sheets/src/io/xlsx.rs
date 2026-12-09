@@ -78,10 +78,10 @@ impl Ctx {
 
 fn indexed(i: usize) -> Option<Color> {
     const P: [u32; 56] = [
-        0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x800000, 0x008000,
-        0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF, 0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF,
-        0x800080, 0x800000, 0x008080, 0x0000FF, 0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99, 0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600,
-        0x666699, 0x969696,
+        0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF,
+        0x00FFFF, 0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080,
+        0x0066CC, 0xCCCCFF, 0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x800080, 0x800000, 0x008080, 0x0000FF, 0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF,
+        0xFF99CC, 0xCC99FF, 0xFFCC99, 0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696,
     ];
     if i == 64 {
         return None; // system foreground
@@ -139,7 +139,12 @@ fn read_styles(pkg: &Package, path: &str, ctx: &Ctx) -> Vec<Style> {
             }
         }
         if let Some(b) = borders.get(idx("borderId")) {
-            st.borders = [border(ctx, b.child("top")), border(ctx, b.child("right")), border(ctx, b.child("bottom")), border(ctx, b.child("left").or_else(|| b.child("start")))];
+            st.borders = [
+                border(ctx, b.child("top")),
+                border(ctx, b.child("right")),
+                border(ctx, b.child("bottom")),
+                border(ctx, b.child("left").or_else(|| b.child("start"))),
+            ];
         }
         let nf = idx("numFmtId") as u32;
         let code = fmts.get(&nf).cloned().or_else(|| builtin_numfmt(nf).map(String::from));
@@ -424,7 +429,13 @@ fn border_xml(st: &Style) -> String {
         }
         None => format!("<{tag}/>"),
     };
-    format!("<border>{}{}{}{}<diagonal/></border>", side("left", &st.borders[3]), side("right", &st.borders[1]), side("top", &st.borders[0]), side("bottom", &st.borders[2]))
+    format!(
+        "<border>{}{}{}{}<diagonal/></border>",
+        side("left", &st.borders[3]),
+        side("right", &st.borders[1]),
+        side("top", &st.borders[0]),
+        side("bottom", &st.borders[2])
+    )
 }
 
 fn build_styles(wb: &Workbook) -> StyleTables {
@@ -447,7 +458,10 @@ fn build_styles(wb: &Workbook) -> StyleTables {
     for st in &wb.styles {
         let font = idx(&mut t.fonts, font_xml(st));
         let fill = match st.fill {
-            Some(c) => idx(&mut t.fills, format!("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{}\"/><bgColor indexed=\"64\"/></patternFill></fill>", c.argb())),
+            Some(c) => idx(
+                &mut t.fills,
+                format!("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{}\"/><bgColor indexed=\"64\"/></patternFill></fill>", c.argb()),
+            ),
             None => 0,
         };
         let border = idx(&mut t.borders, border_xml(st));
@@ -503,9 +517,13 @@ fn build_styles(wb: &Workbook) -> StyleTables {
 pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
     let mut pkg = PackageWriter::new();
     let n = wb.sheets.len();
-    let mut ct = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>"#);
+    let mut ct = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>"#,
+    );
     for i in 1..=n {
-        ct.push_str(&format!("<Override PartName=\"/xl/worksheets/sheet{i}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"));
+        ct.push_str(&format!(
+            "<Override PartName=\"/xl/worksheets/sheet{i}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        ));
     }
     ct.push_str("</Types>");
     pkg.add("[Content_Types].xml", ct.as_bytes())?;
@@ -515,7 +533,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
 
     // workbook
     let mut w = XmlWriter::new();
-    w.start("workbook", &[("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"), ("xmlns:r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")]);
+    w.start(
+        "workbook",
+        &[
+            ("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"),
+            ("xmlns:r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+        ],
+    );
     w.start("bookViews", &[]).empty("workbookView", &[("activeTab", &wb.active.to_string())]).end();
     w.start("sheets", &[]);
     for (i, s) in wb.sheets.iter().enumerate() {
@@ -532,18 +556,28 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
     w.empty("calcPr", &[("calcId", "191029"), ("fullCalcOnLoad", "1")]);
     pkg.add("xl/workbook.xml", w.finish().as_bytes())?;
 
-    let mut rels = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+    let mut rels = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
+    );
     for i in 1..=n {
         rels.push_str(&format!("<Relationship Id=\"rId{i}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{i}.xml\"/>"));
     }
-    rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>", n + 1));
-    rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings\" Target=\"sharedStrings.xml\"/>", n + 2));
+    rels.push_str(&format!(
+        "<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+        n + 1
+    ));
+    rels.push_str(&format!(
+        "<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings\" Target=\"sharedStrings.xml\"/>",
+        n + 2
+    ));
     rels.push_str("</Relationships>");
     pkg.add("xl/_rels/workbook.xml.rels", rels.as_bytes())?;
 
     // styles
     let t = build_styles(wb);
-    let mut st = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#);
+    let mut st = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
+    );
     if !t.numfmts.is_empty() {
         st.push_str(&format!("<numFmts count=\"{}\">", t.numfmts.len()));
         for (id, code) in &t.numfmts {
@@ -567,7 +601,10 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
         pkg.add(&format!("xl/worksheets/sheet{}.xml", i + 1), xml.as_bytes())?;
     }
     let mut w = XmlWriter::new();
-    w.start("sst", &[("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"), ("count", &sst.len().to_string()), ("uniqueCount", &sst.len().to_string())]);
+    w.start(
+        "sst",
+        &[("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"), ("count", &sst.len().to_string()), ("uniqueCount", &sst.len().to_string())],
+    );
     for s in &sst {
         w.start("si", &[]);
         if s.starts_with(' ') || s.ends_with(' ') || s.contains('\n') {
@@ -583,12 +620,20 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>> {
 
 fn core_xml() -> String {
     let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>Affice</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified></cp:coreProperties>"#)
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>Affice</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified></cp:coreProperties>"#
+    )
 }
 
 fn write_sheet(wb: &Workbook, s: &Sheet, active: bool, sst: &mut Vec<String>, idx: &mut HashMap<String, usize>) -> String {
     let mut w = XmlWriter::new();
-    w.start("worksheet", &[("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"), ("xmlns:r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")]);
+    w.start(
+        "worksheet",
+        &[
+            ("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"),
+            ("xmlns:r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+        ],
+    );
     if let Some(c) = s.tab_color {
         w.start("sheetPr", &[]).empty("tabColor", &[("rgb", &c.argb())]).end();
     }
@@ -729,7 +774,12 @@ fn write_cond_formats(w: &mut XmlWriter, _wb: &Workbook, s: &Sheet) {
             CondRule::Scale(a, b) => {
                 w.start("conditionalFormatting", &[("sqref", &sqref)]);
                 w.start("cfRule", &[("type", "colorScale"), ("priority", &prio)]);
-                w.start("colorScale", &[]).empty("cfvo", &[("type", "min")]).empty("cfvo", &[("type", "max")]).empty("color", &[("rgb", &a.argb())]).empty("color", &[("rgb", &b.argb())]).end();
+                w.start("colorScale", &[])
+                    .empty("cfvo", &[("type", "min")])
+                    .empty("cfvo", &[("type", "max")])
+                    .empty("color", &[("rgb", &a.argb())])
+                    .empty("color", &[("rgb", &b.argb())])
+                    .end();
                 w.end().end();
             }
             CondRule::DataBar(c) => {

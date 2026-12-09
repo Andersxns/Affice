@@ -264,7 +264,13 @@ fn flow_para(
     *y = frag_top + (end_y - start_row_y) + after;
     let label = label.and_then(|l| {
         let first_fmt = p.runs.first().map(|r| r.fmt.clone()).unwrap_or_default();
-        let mut f = text_format(&def, &CharFmt { underline: false, strike: false, link: None, highlight: None, ..first_fmt }, k, p.line_height.unwrap_or(def.line), false);
+        let mut f = text_format(
+            &def,
+            &CharFmt { underline: false, strike: false, link: None, highlight: None, ..first_fmt },
+            k,
+            p.line_height.unwrap_or(def.line),
+            false,
+        );
         f.background = Color32::TRANSPARENT;
         let mut job = LayoutJob::default();
         job.append(l, 0.0, f);
@@ -355,16 +361,22 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
             }
             Block::Table(t) => {
                 let cols = t.cols().max(1);
-                let mut widths: Vec<f32> = if t.col_widths.len() == cols && t.col_widths.iter().all(|w| *w > 0.0) { t.col_widths.iter().map(|w| w * k).collect() } else { vec![content_w / cols as f32; cols] };
+                let mut widths: Vec<f32> = if t.col_widths.len() == cols && t.col_widths.iter().all(|w| *w > 0.0) {
+                    t.col_widths.iter().map(|w| w * k).collect()
+                } else {
+                    vec![content_w / cols as f32; cols]
+                };
                 let total: f32 = widths.iter().sum();
                 if total > content_w + 1.0 || total < content_w * 0.3 {
                     let s = content_w / total;
                     widths.iter_mut().for_each(|w| *w *= s);
                 }
-                let xs: Vec<f32> = std::iter::once(margin_left).chain(widths.iter().scan(margin_left, |acc, w| {
-                    *acc += w;
-                    Some(*acc)
-                })).collect();
+                let xs: Vec<f32> = std::iter::once(margin_left)
+                    .chain(widths.iter().scan(margin_left, |acc, w| {
+                        *acc += w;
+                        Some(*acc)
+                    }))
+                    .collect();
                 let pad_x = 5.0 * k;
                 let pad_y = 3.0 * k;
                 let border = crate::theme::stroke(1.0, if t.borders { Color32::from_gray(140) } else { Color32::from_gray(225) });
@@ -386,7 +398,20 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
                         let mut bs = Vec::new();
                         let np = cell.paras.len();
                         for (pi, p) in cell.paras.iter().enumerate() {
-                            let pb = flow_para(&mut cx, p, None, x0 + pad_x, x1 - x0 - pad_x * 2.0, &mut cy, &mut pg, page_h, 0.0, f32::INFINITY, false, pi + 1 == np);
+                            let pb = flow_para(
+                                &mut cx,
+                                p,
+                                None,
+                                x0 + pad_x,
+                                x1 - x0 - pad_x * 2.0,
+                                &mut cy,
+                                &mut pg,
+                                page_h,
+                                0.0,
+                                f32::INFINITY,
+                                false,
+                                pi + 1 == np,
+                            );
                             bs.push(pb);
                         }
                         row_h = row_h.max(cy);
@@ -424,8 +449,7 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
                     }
                     y += row_h;
                 }
-                if t_page == page {
-                }
+                if t_page == page {}
                 y += 8.0 * k;
             }
         }
@@ -458,7 +482,11 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
                 }
                 let t = expand_fields(text, pg + 1, pages, &s.title);
                 let mut job = LayoutJob::default();
-                job.append(&t, 0.0, TextFormat { font_id: FontId::new(9.0 * k, family("Carlito", false, false).0), color: Color32::from_gray(90), ..Default::default() });
+                job.append(
+                    &t,
+                    0.0,
+                    TextFormat { font_id: FontId::new(9.0 * k, family("Carlito", false, false).0), color: Color32::from_gray(90), ..Default::default() },
+                );
                 let g = cx.fonts.layout_job(job);
                 let x = match align {
                     0 => margin_left,
@@ -475,7 +503,15 @@ pub fn layout(doc: &Document, k: f32, fonts: &mut egui::epaint::text::FontsView<
         .map(|p| {
             p.unwrap_or_else(|| {
                 let g = cx.fonts.layout_job(LayoutJob::simple(String::new(), FontId::proportional(12.0 * k), Color32::BLACK, 100.0));
-                ParaBox { galley: g, x: margin_left, left: margin_left, right: margin_left + content_w, frags: vec![Frag { page: 0, top: margin_top, g0: 0.0, g1: 1.0 }], label: None, shading: None }
+                ParaBox {
+                    galley: g,
+                    x: margin_left,
+                    left: margin_left,
+                    right: margin_left + content_w,
+                    frags: vec![Frag { page: 0, top: margin_top, g0: 0.0, g1: 1.0 }],
+                    label: None,
+                    shading: None,
+                }
             })
         })
         .collect();
@@ -528,8 +564,20 @@ impl DocLayout {
             for (fi, f) in pb.frags.iter().enumerate() {
                 let top = f.top;
                 let bottom = f.top + (f.g1 - f.g0);
-                let dy = if pt.y < top { top - pt.y } else if pt.y > bottom { pt.y - bottom } else { 0.0 };
-                let dx = if pt.x < pb.left { pb.left - pt.x } else if pt.x > pb.right { pt.x - pb.right } else { 0.0 };
+                let dy = if pt.y < top {
+                    top - pt.y
+                } else if pt.y > bottom {
+                    pt.y - bottom
+                } else {
+                    0.0
+                };
+                let dx = if pt.x < pb.left {
+                    pb.left - pt.x
+                } else if pt.x > pb.right {
+                    pt.x - pb.right
+                } else {
+                    0.0
+                };
                 let d = dy * 2.0 + dx;
                 if d < best.0 {
                     best = (d, i, fi);

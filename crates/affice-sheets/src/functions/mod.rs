@@ -5,10 +5,10 @@
 //! receive the unevaluated argument expressions; they handle ranges, laziness (IF) and arrays
 //! themselves.
 
-pub mod helpers;
 mod datetime;
 mod engineering;
 mod financial;
+pub mod helpers;
 mod info;
 mod logical;
 mod lookup;

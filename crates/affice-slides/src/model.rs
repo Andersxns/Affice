@@ -122,12 +122,42 @@ impl Theme {
     /// The built-in designs: restrained palettes, readable type.
     pub fn builtin() -> Vec<Theme> {
         vec![
-            Theme::make("Plain", ["#ffffff", "#1a1a1a", "#efefef", "#2b3a4a", "#2f5c8a", "#c0632b", "#4b7f3a", "#7a5a9e", "#2b8a8a", "#a33b3b", "#2f5c8a"], "Carlito", "Carlito"),
-            Theme::make("Paper", ["#faf8f3", "#2a2723", "#ece7dc", "#4a3f33", "#8c5a2b", "#5b7553", "#a0522d", "#56708a", "#8a7a3b", "#7a3b4a", "#8c5a2b"], "Caladea", "Carlito"),
-            Theme::make("Slate", ["#22272e", "#e6e6e6", "#2d333b", "#adbac7", "#6cb6ff", "#f69d50", "#8ddb8c", "#dcbdfb", "#96d0ff", "#f47067", "#6cb6ff"], "Inter", "Inter"),
-            Theme::make("Ledger", ["#ffffff", "#202020", "#f1f1ee", "#1f3d2b", "#2e6b45", "#b08d2e", "#3d5a80", "#8a4f3a", "#5d7d6a", "#6a6a6a", "#2e6b45"], "Caladea", "Caladea"),
-            Theme::make("Harbor", ["#ffffff", "#17212b", "#e9eef2", "#17324d", "#1f5f8b", "#d1813a", "#2e7d6b", "#5b5ea6", "#c44e52", "#6b8e23", "#1f5f8b"], "Inter", "Carlito"),
-            Theme::make("Graphite", ["#f4f4f4", "#111111", "#e0e0e0", "#333333", "#444444", "#888888", "#b5462e", "#2c6e91", "#666666", "#a0a0a0", "#2c6e91"], "Inter", "Inter"),
+            Theme::make(
+                "Plain",
+                ["#ffffff", "#1a1a1a", "#efefef", "#2b3a4a", "#2f5c8a", "#c0632b", "#4b7f3a", "#7a5a9e", "#2b8a8a", "#a33b3b", "#2f5c8a"],
+                "Carlito",
+                "Carlito",
+            ),
+            Theme::make(
+                "Paper",
+                ["#faf8f3", "#2a2723", "#ece7dc", "#4a3f33", "#8c5a2b", "#5b7553", "#a0522d", "#56708a", "#8a7a3b", "#7a3b4a", "#8c5a2b"],
+                "Caladea",
+                "Carlito",
+            ),
+            Theme::make(
+                "Slate",
+                ["#22272e", "#e6e6e6", "#2d333b", "#adbac7", "#6cb6ff", "#f69d50", "#8ddb8c", "#dcbdfb", "#96d0ff", "#f47067", "#6cb6ff"],
+                "Inter",
+                "Inter",
+            ),
+            Theme::make(
+                "Ledger",
+                ["#ffffff", "#202020", "#f1f1ee", "#1f3d2b", "#2e6b45", "#b08d2e", "#3d5a80", "#8a4f3a", "#5d7d6a", "#6a6a6a", "#2e6b45"],
+                "Caladea",
+                "Caladea",
+            ),
+            Theme::make(
+                "Harbor",
+                ["#ffffff", "#17212b", "#e9eef2", "#17324d", "#1f5f8b", "#d1813a", "#2e7d6b", "#5b5ea6", "#c44e52", "#6b8e23", "#1f5f8b"],
+                "Inter",
+                "Carlito",
+            ),
+            Theme::make(
+                "Graphite",
+                ["#f4f4f4", "#111111", "#e0e0e0", "#333333", "#444444", "#888888", "#b5462e", "#2c6e91", "#666666", "#a0a0a0", "#2c6e91"],
+                "Inter",
+                "Inter",
+            ),
         ]
     }
 }
@@ -531,27 +561,33 @@ impl Geom {
                 }
                 v
             }
-            Geom::Ellipse | Geom::Cloud => (0..64).map(|k| {
-                let a = k as f32 / 64.0 * 2.0 * PI;
-                let wob = if self == Geom::Cloud { 1.0 + 0.06 * (a * 9.0).cos() } else { 1.0 };
-                (0.5 + 0.5 * wob * a.cos(), 0.5 + 0.5 * wob * a.sin())
-            }).collect(),
+            Geom::Ellipse | Geom::Cloud => (0..64)
+                .map(|k| {
+                    let a = k as f32 / 64.0 * 2.0 * PI;
+                    let wob = if self == Geom::Cloud { 1.0 + 0.06 * (a * 9.0).cos() } else { 1.0 };
+                    (0.5 + 0.5 * wob * a.cos(), 0.5 + 0.5 * wob * a.sin())
+                })
+                .collect(),
             Geom::Triangle => pts(&[(0.5, 0.0), (1.0, 1.0), (0.0, 1.0)]),
             Geom::RtTriangle => pts(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
             Geom::Diamond => pts(&[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)]),
             Geom::Parallelogram => pts(&[(0.25, 0.0), (1.0, 0.0), (0.75, 1.0), (0.0, 1.0)]),
             Geom::Trapezoid => pts(&[(0.25, 0.0), (0.75, 0.0), (1.0, 1.0), (0.0, 1.0)]),
-            Geom::Pentagon => (0..5).map(|k| {
-                let a = (-90.0 + k as f32 * 72.0) * PI / 180.0;
-                (0.5 + 0.5 * a.cos(), 0.53 + 0.53 * a.sin())
-            }).collect(),
+            Geom::Pentagon => (0..5)
+                .map(|k| {
+                    let a = (-90.0 + k as f32 * 72.0) * PI / 180.0;
+                    (0.5 + 0.5 * a.cos(), 0.53 + 0.53 * a.sin())
+                })
+                .collect(),
             Geom::Hexagon => pts(&[(0.25, 0.0), (0.75, 0.0), (1.0, 0.5), (0.75, 1.0), (0.25, 1.0), (0.0, 0.5)]),
             Geom::Octagon => pts(&[(0.29, 0.0), (0.71, 0.0), (1.0, 0.29), (1.0, 0.71), (0.71, 1.0), (0.29, 1.0), (0.0, 0.71), (0.0, 0.29)]),
-            Geom::Star5 => (0..10).map(|k| {
-                let a = (-90.0 + k as f32 * 36.0) * PI / 180.0;
-                let rr = if k % 2 == 0 { 0.5 } else { 0.19 };
-                (0.5 + rr * a.cos(), 0.52 + rr * 1.05 * a.sin())
-            }).collect(),
+            Geom::Star5 => (0..10)
+                .map(|k| {
+                    let a = (-90.0 + k as f32 * 36.0) * PI / 180.0;
+                    let rr = if k % 2 == 0 { 0.5 } else { 0.19 };
+                    (0.5 + rr * a.cos(), 0.52 + rr * 1.05 * a.sin())
+                })
+                .collect(),
             Geom::RightArrow => pts(&[(0.0, 0.25), (0.6, 0.25), (0.6, 0.0), (1.0, 0.5), (0.6, 1.0), (0.6, 0.75), (0.0, 0.75)]),
             Geom::LeftArrow => pts(&[(1.0, 0.25), (0.4, 0.25), (0.4, 0.0), (0.0, 0.5), (0.4, 1.0), (0.4, 0.75), (1.0, 0.75)]),
             Geom::UpArrow => pts(&[(0.25, 1.0), (0.25, 0.4), (0.0, 0.4), (0.5, 0.0), (1.0, 0.4), (0.75, 0.4), (0.75, 1.0)]),
@@ -559,13 +595,28 @@ impl Geom {
             Geom::Chevron => pts(&[(0.0, 0.0), (0.75, 0.0), (1.0, 0.5), (0.75, 1.0), (0.0, 1.0), (0.25, 0.5)]),
             Geom::HomePlate => pts(&[(0.0, 0.0), (0.8, 0.0), (1.0, 0.5), (0.8, 1.0), (0.0, 1.0)]),
             Geom::Line => pts(&[(0.0, 0.0), (1.0, 1.0)]),
-            Geom::Plus => pts(&[(0.33, 0.0), (0.67, 0.0), (0.67, 0.33), (1.0, 0.33), (1.0, 0.67), (0.67, 0.67), (0.67, 1.0), (0.33, 1.0), (0.33, 0.67), (0.0, 0.67), (0.0, 0.33), (0.33, 0.33)]),
-            Geom::Heart => (0..64).map(|k| {
-                let t = k as f32 / 64.0 * 2.0 * PI;
-                let x = 16.0 * t.sin().powi(3);
-                let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
-                (0.5 + x / 34.0, 0.42 - y / 30.0)
-            }).collect(),
+            Geom::Plus => pts(&[
+                (0.33, 0.0),
+                (0.67, 0.0),
+                (0.67, 0.33),
+                (1.0, 0.33),
+                (1.0, 0.67),
+                (0.67, 0.67),
+                (0.67, 1.0),
+                (0.33, 1.0),
+                (0.33, 0.67),
+                (0.0, 0.67),
+                (0.0, 0.33),
+                (0.33, 0.33),
+            ]),
+            Geom::Heart => (0..64)
+                .map(|k| {
+                    let t = k as f32 / 64.0 * 2.0 * PI;
+                    let x = 16.0 * t.sin().powi(3);
+                    let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
+                    (0.5 + x / 34.0, 0.42 - y / 30.0)
+                })
+                .collect(),
             Geom::WedgeRectCallout => pts(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.8), (0.4, 0.8), (0.2, 1.0), (0.25, 0.8), (0.0, 0.8)]),
         }
     }
@@ -632,7 +683,13 @@ pub struct SlideTable {
 
 impl SlideTable {
     pub fn new(rows: usize, cols: usize, w: f32, h: f32) -> SlideTable {
-        SlideTable { cols: vec![w / cols as f32; cols], rows: vec![h / rows as f32; rows], cells: (0..rows).map(|_| (0..cols).map(|_| Cell::default()).collect()).collect(), header: true, banded: true }
+        SlideTable {
+            cols: vec![w / cols as f32; cols],
+            rows: vec![h / rows as f32; rows],
+            cells: (0..rows).map(|_| (0..cols).map(|_| Cell::default()).collect()).collect(),
+            header: true,
+            banded: true,
+        }
     }
 }
 
@@ -755,7 +812,8 @@ pub enum TransitionKind {
 }
 
 impl TransitionKind {
-    pub const ALL: [TransitionKind; 6] = [TransitionKind::None, TransitionKind::Fade, TransitionKind::Push, TransitionKind::Wipe, TransitionKind::Cover, TransitionKind::Zoom];
+    pub const ALL: [TransitionKind; 6] =
+        [TransitionKind::None, TransitionKind::Fade, TransitionKind::Push, TransitionKind::Wipe, TransitionKind::Cover, TransitionKind::Zoom];
     pub fn label(self) -> &'static str {
         match self {
             TransitionKind::None => "None",
@@ -881,7 +939,18 @@ pub struct Presentation {
 
 impl Default for Presentation {
     fn default() -> Self {
-        let mut p = Presentation { width: DEFAULT_W, height: DEFAULT_H, theme: Theme::default(), background: Fill::Solid(Paint::theme(ThemeSlot::Background)), slides: vec![], title: String::new(), author: String::new(), next_id: 1, slide_numbers: false, footer: String::new() };
+        let mut p = Presentation {
+            width: DEFAULT_W,
+            height: DEFAULT_H,
+            theme: Theme::default(),
+            background: Fill::Solid(Paint::theme(ThemeSlot::Background)),
+            slides: vec![],
+            title: String::new(),
+            author: String::new(),
+            next_id: 1,
+            slide_numbers: false,
+            footer: String::new(),
+        };
         let s = p.new_slide(Layout::Title);
         p.slides.push(s);
         p
@@ -955,7 +1024,14 @@ impl Presentation {
             flip_v: false,
             placeholder: Some(ph),
             name: prompt.into(),
-            content: Content::Shape(Shape { geom: Geom::Rect, custom: vec![], fill: Fill::None, stroke: None, text: TextBody { paras: vec![p], anchor, shrink: true, ..Default::default() }, textbox: true }),
+            content: Content::Shape(Shape {
+                geom: Geom::Rect,
+                custom: vec![],
+                fill: Fill::None,
+                stroke: None,
+                text: TextBody { paras: vec![p], anchor, shrink: true, ..Default::default() },
+                textbox: true,
+            }),
         }
     }
     /// A new slide with the placeholders of `layout`, sized to this presentation.
@@ -1014,7 +1090,12 @@ impl Presentation {
     }
     /// Text of the slide title placeholder, for outlines and thumbnails.
     pub fn slide_title(&self, s: &Slide) -> String {
-        s.elements.iter().find(|e| matches!(e.placeholder, Some(Placeholder::Title | Placeholder::CenterTitle))).and_then(|e| e.text()).map(|t| t.text().lines().next().unwrap_or("").to_string()).unwrap_or_default()
+        s.elements
+            .iter()
+            .find(|e| matches!(e.placeholder, Some(Placeholder::Title | Placeholder::CenterTitle)))
+            .and_then(|e| e.text())
+            .map(|t| t.text().lines().next().unwrap_or("").to_string())
+            .unwrap_or_default()
     }
     /// Plain-text outline of the deck.
     pub fn outline(&self) -> String {

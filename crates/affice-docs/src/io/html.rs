@@ -293,7 +293,8 @@ pub fn data_uri(url: &str) -> Option<Vec<u8>> {
 pub fn css_color(v: &str) -> Option<Color> {
     let v = v.trim();
     if let Some(inner) = v.strip_prefix("rgba(").or_else(|| v.strip_prefix("rgb(")) {
-        let parts: Vec<f32> = inner.trim_end_matches(')').split([',', ' ', '/']).filter(|s| !s.is_empty()).filter_map(|s| s.trim().trim_end_matches('%').parse().ok()).collect();
+        let parts: Vec<f32> =
+            inner.trim_end_matches(')').split([',', ' ', '/']).filter(|s| !s.is_empty()).filter_map(|s| s.trim().trim_end_matches('%').parse().ok()).collect();
         if parts.len() >= 3 {
             let a = parts.get(3).map(|a| if *a <= 1.0 { a * 255.0 } else { *a }).unwrap_or(255.0);
             return Some(Color::rgba(parts[0] as u8, parts[1] as u8, parts[2] as u8, a as u8));
@@ -545,7 +546,8 @@ fn element(el: &HEl, fmt: &CharFmt, ctx: &mut Ctx, b: &mut Builder) {
                 p.insert(n, &format!("[{alt}]"), fmt);
             }
         }
-        "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "pre" | "li" | "dt" | "dd" | "address" | "figcaption" | "section" | "article" | "header" | "footer" | "main" | "aside" | "figure" | "center" => {
+        "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "pre" | "li" | "dt" | "dd" | "address" | "figcaption" | "section"
+        | "article" | "header" | "footer" | "main" | "aside" | "figure" | "center" => {
             let mut p = Paragraph::default();
             let saved_style = ctx.style;
             let saved_pre = ctx.pre;
@@ -576,7 +578,8 @@ fn element(el: &HEl, fmt: &CharFmt, ctx: &mut Ctx, b: &mut Builder) {
             }
             block_format(el, &mut p);
             ctx.style = p.style;
-            let is_container = matches!(tag, "div" | "section" | "article" | "header" | "footer" | "main" | "aside" | "figure" | "blockquote") && el.children.iter().any(|c| matches!(c, HNode::El(e) if is_block(&e.tag)));
+            let is_container = matches!(tag, "div" | "section" | "article" | "header" | "footer" | "main" | "aside" | "figure" | "blockquote")
+                && el.children.iter().any(|c| matches!(c, HNode::El(e) if is_block(&e.tag)));
             if is_container {
                 b.end_para();
             } else {
@@ -647,7 +650,29 @@ fn element(el: &HEl, fmt: &CharFmt, ctx: &mut Ctx, b: &mut Builder) {
 }
 
 fn is_block(tag: &str) -> bool {
-    matches!(tag, "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "table" | "blockquote" | "pre" | "hr" | "section" | "article" | "figure" | "header" | "footer" | "main" | "aside")
+    matches!(
+        tag,
+        "p" | "div"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "ul"
+            | "ol"
+            | "table"
+            | "blockquote"
+            | "pre"
+            | "hr"
+            | "section"
+            | "article"
+            | "figure"
+            | "header"
+            | "footer"
+            | "main"
+            | "aside"
+    )
 }
 
 fn collect<'a>(el: &'a HEl, tag: &str, out: &mut Vec<&'a HEl>) {
@@ -936,7 +961,13 @@ pub fn stylesheet(doc: &Document) -> String {
         format!(
             "{sel}{{font-family:'{}',{};font-size:{}pt;color:{};font-weight:{};font-style:{};margin:{}pt 0 {}pt;line-height:{};{}}}\n",
             d.font,
-            if d.font.contains("Mono") { "monospace" } else if d.font == "Caladea" { "serif" } else { "sans-serif" },
+            if d.font.contains("Mono") {
+                "monospace"
+            } else if d.font == "Caladea" {
+                "serif"
+            } else {
+                "sans-serif"
+            },
             d.size,
             d.color.hex(),
             if d.bold { 700 } else { 400 },

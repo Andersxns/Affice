@@ -142,11 +142,16 @@ pub fn register(r: &mut Registry) {
             return Err(ErrorKind::Value);
         }
         // Windows-1252 for 128-159
-        const CP: [u32; 32] = [0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178];
+        const CP: [u32; 32] = [
+            0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C,
+            0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178,
+        ];
         let u = if (128..160).contains(&c) { CP[(c - 128) as usize] } else { c };
         s(char::from_u32(u).unwrap_or('?').to_string())
     });
-    r.scalar("UNICHAR", 1, 1, |a| char::from_u32(n(a, 0)? as u32).filter(|_| n(a, 0).unwrap_or(0.0) >= 1.0).map(|c| Value::from(c.to_string())).ok_or(ErrorKind::Value));
+    r.scalar("UNICHAR", 1, 1, |a| {
+        char::from_u32(n(a, 0)? as u32).filter(|_| n(a, 0).unwrap_or(0.0) >= 1.0).map(|c| Value::from(c.to_string())).ok_or(ErrorKind::Value)
+    });
     r.scalar("CODE", 1, 1, |a| t(a, 0)?.chars().next().map(|c| Value::Num(c as u32 as f64)).ok_or(ErrorKind::Value));
     r.alias("UNICODE", "CODE");
     r.scalar("TEXT", 2, 2, |a| {
@@ -194,11 +199,13 @@ pub fn register(r: &mut Registry) {
         let code = format!("$#,##0{dec};($#,##0{dec})");
         s(crate::numfmt::format(&Value::Num(super::math::round(x, d)), &code).text)
     });
-    r.scalar("T", 1, 1, |a| Ok(match &a[0] {
-        Value::Text(x) => Value::Text(x.clone()),
-        Value::Err(e) => Value::Err(*e),
-        _ => Value::from(""),
-    }));
+    r.scalar("T", 1, 1, |a| {
+        Ok(match &a[0] {
+            Value::Text(x) => Value::Text(x.clone()),
+            Value::Err(e) => Value::Err(*e),
+            _ => Value::from(""),
+        })
+    });
     r.scalar("TEXTBEFORE", 2, 6, |a| before_after(a, true));
     r.scalar("TEXTAFTER", 2, 6, |a| before_after(a, false));
     r.scalar("TEXTSPLIT", 2, 6, |a| {

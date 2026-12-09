@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Affice
+GenericName=Office Suite
+Comment=Documents, spreadsheets and presentations
+Exec=affice %F
+Icon=affice
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/markdown;text/plain;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;
+StartupWMClass=affice

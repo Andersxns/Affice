@@ -214,7 +214,11 @@ impl Value {
         matches!(self, Value::Empty)
     }
     pub fn err(&self) -> Option<ErrorKind> {
-        if let Value::Err(e) = self { Some(*e) } else { None }
+        if let Value::Err(e) = self {
+            Some(*e)
+        } else {
+            None
+        }
     }
 
     /// Top-left value of an array, or the value itself.
@@ -399,7 +403,11 @@ impl CellValue {
         matches!(self, CellValue::Empty)
     }
     pub fn as_num(&self) -> Option<f64> {
-        if let CellValue::Num(n) = self { Some(*n) } else { None }
+        if let CellValue::Num(n) = self {
+            Some(*n)
+        } else {
+            None
+        }
     }
 }
 

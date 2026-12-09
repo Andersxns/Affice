@@ -57,7 +57,13 @@ fn legacy(bytes: &[u8]) -> Result<Workbook> {
                         }
                         Data::Float(f) => f.to_string(),
                         Data::Int(i) => i.to_string(),
-                        Data::Bool(b) => if *b { "TRUE".into() } else { "FALSE".into() },
+                        Data::Bool(b) => {
+                            if *b {
+                                "TRUE".into()
+                            } else {
+                                "FALSE".into()
+                            }
+                        }
                         Data::DateTime(d) => {
                             wb.sheets[si].cells.entry(a).or_default().value = crate::CellValue::Num(d.as_f64());
                             let st = crate::Style { num_fmt: Some("yyyy-mm-dd".into()), ..Default::default() };

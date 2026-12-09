@@ -180,7 +180,9 @@ fn read_run(r: &Element, base: &CharFmt, ctx: &Ctx, out: &mut Vec<Piece>, field:
             "tab" => out.push(Piece::Text("\t".into(), f.clone())),
             "noBreakHyphen" => out.push(Piece::Text("‑".into(), f.clone())),
             "sym" => {
-                if let Some(ch) = c.attr("w:char").and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(|v| char::from_u32(if v >= 0xF000 { v - 0xF000 } else { v })) {
+                if let Some(ch) =
+                    c.attr("w:char").and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(|v| char::from_u32(if v >= 0xF000 { v - 0xF000 } else { v }))
+                {
                     out.push(Piece::Text(ch.to_string(), f.clone()));
                 }
             }
@@ -330,7 +332,9 @@ fn read_table(t: &Element, ctx: &Ctx) -> Table {
     }
     let borders = t.child("tblPr").and_then(|p| p.child("tblBorders"));
     let style = t.child("tblPr").and_then(|p| p.child("tblStyle")).and_then(|s| s.attr("w:val")).unwrap_or("");
-    table.borders = borders.is_some_and(|b| b.elements().any(|e| e.attr("w:val").is_some_and(|v| v != "none" && v != "nil"))) || style.contains("Grid") || style.contains("Table");
+    table.borders = borders.is_some_and(|b| b.elements().any(|e| e.attr("w:val").is_some_and(|v| v != "none" && v != "nil")))
+        || style.contains("Grid")
+        || style.contains("Table");
     // vertical merges: track the cell that started each column's merge
     let mut vstart: HashMap<usize, (usize, usize)> = HashMap::new();
     for (ri, tr) in t.children_named("tr").enumerate() {
@@ -350,7 +354,9 @@ fn read_table(t: &Element, ctx: &Ctx) -> Table {
                     "tbl" => {
                         let inner = read_table(c, ctx);
                         for r in inner.rows {
-                            blocks.push(Block::Para(Paragraph::new(&r.iter().map(|c| c.paras.iter().map(|p| p.text()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\t"))));
+                            blocks.push(Block::Para(Paragraph::new(
+                                &r.iter().map(|c| c.paras.iter().map(|p| p.text()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\t"),
+                            )));
                         }
                     }
                     _ => {}
@@ -358,7 +364,8 @@ fn read_table(t: &Element, ctx: &Ctx) -> Table {
             }
             let paras: Vec<Paragraph> = blocks.into_iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
             let col = row.len();
-            let mut cell = TableCell { paras: if paras.is_empty() { vec![Paragraph::default()] } else { paras }, fill, colspan: span, rowspan: 1, merged: false };
+            let mut cell =
+                TableCell { paras: if paras.is_empty() { vec![Paragraph::default()] } else { paras }, fill, colspan: span, rowspan: 1, merged: false };
             match vmerge.as_deref() {
                 Some("restart") => {
                     vstart.insert(col, (ri, col));
@@ -439,7 +446,11 @@ fn header_footer(pkg: &Package, part: &str, ctx: &Ctx) -> HeaderFooter {
 pub fn read(bytes: &[u8]) -> Result<Document> {
     let pkg = Package::open(bytes)?;
     let root_rels = pkg.rels("");
-    let main = root_rels.values().find(|(t, _)| t.ends_with("/officeDocument")).map(|(_, t)| t.trim_start_matches('/').to_string()).unwrap_or_else(|| "word/document.xml".into());
+    let main = root_rels
+        .values()
+        .find(|(t, _)| t.ends_with("/officeDocument"))
+        .map(|(_, t)| t.trim_start_matches('/').to_string())
+        .unwrap_or_else(|| "word/document.xml".into());
     let x = pkg.xml(&main)?;
     let body = x.child("body").ok_or_else(|| Error::Format("document has no body".into()))?;
     let rels = pkg.rels(&main);
@@ -505,7 +516,8 @@ pub fn read(bytes: &[u8]) -> Result<Document> {
         }
         if let Some(m) = sect.child("pgMar") {
             let g = |k: &str, d: f32| m.attr_f64(k).map(|v| v as f32 / 1440.0).unwrap_or(d);
-            doc.settings.page.margins = Margins { top: g("w:top", 1.0).abs(), right: g("w:right", 1.0), bottom: g("w:bottom", 1.0).abs(), left: g("w:left", 1.0) };
+            doc.settings.page.margins =
+                Margins { top: g("w:top", 1.0).abs(), right: g("w:right", 1.0), bottom: g("w:bottom", 1.0).abs(), left: g("w:left", 1.0) };
         }
         doc.settings.different_first_page = sect.child("titlePg").is_some_and(|t| on(Some(t)));
     }
@@ -693,7 +705,13 @@ impl Writer {
                 ppr.push_str(&format!("<w:ind w:left=\"{}\" w:hanging=\"360\"/>", tw(l)));
             }
         } else if p.indent != 0.0 || p.first_line != 0.0 {
-            let fl = if p.first_line < 0.0 { format!(" w:hanging=\"{}\"", tw(-p.first_line)) } else if p.first_line > 0.0 { format!(" w:firstLine=\"{}\"", tw(p.first_line)) } else { String::new() };
+            let fl = if p.first_line < 0.0 {
+                format!(" w:hanging=\"{}\"", tw(-p.first_line))
+            } else if p.first_line > 0.0 {
+                format!(" w:firstLine=\"{}\"", tw(p.first_line))
+            } else {
+                String::new()
+            };
             ppr.push_str(&format!("<w:ind w:left=\"{}\"{fl}/>", tw(p.indent)));
         }
         if let Some(a) = p.align {
@@ -771,7 +789,11 @@ impl Writer {
                     ci += 1;
                     continue;
                 }
-                let span = if covered_v { t.rows.iter().take(ri).rev().find_map(|r| r.get(ci).filter(|c| !c.merged).map(|c| c.colspan)).unwrap_or(1) } else { c.colspan };
+                let span = if covered_v {
+                    t.rows.iter().take(ri).rev().find_map(|r| r.get(ci).filter(|c| !c.merged).map(|c| c.colspan)).unwrap_or(1)
+                } else {
+                    c.colspan
+                };
                 let w: f32 = widths.iter().skip(ci).take(span as usize).sum();
                 let mut pr = format!("<w:tcW w:w=\"{}\" w:type=\"dxa\"/>", tw(w));
                 if span > 1 {
@@ -823,7 +845,9 @@ fn hf_xml(tag: &str, hf: &HeaderFooter, w: f32) -> String {
 }
 
 fn styles_xml(set: StyleSet) -> String {
-    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">");
+    let mut s = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+    );
     let normal = set.def(ParaStyle::Normal);
     s.push_str(&format!(
         "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:eastAsia=\"{f}\" w:cs=\"{f}\"/><w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/><w:lang w:val=\"en-US\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"{a}\" w:line=\"{l}\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
@@ -843,11 +867,15 @@ fn styles_xml(set: StyleSet) -> String {
             ParaStyle::Code => "Code".into(),
             h => format!("heading {}", h.heading_level().unwrap()),
         };
-        s.push_str(&format!("<w:style w:type=\"paragraph\" w:styleId=\"{id}\"{}><w:name w:val=\"{name}\"/>", if ps == ParaStyle::Normal { " w:default=\"1\"" } else { "" }));
+        s.push_str(&format!(
+            "<w:style w:type=\"paragraph\" w:styleId=\"{id}\"{}><w:name w:val=\"{name}\"/>",
+            if ps == ParaStyle::Normal { " w:default=\"1\"" } else { "" }
+        ));
         if ps != ParaStyle::Normal {
             s.push_str("<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/>");
         }
-        let mut ppr = format!("<w:spacing w:before=\"{}\" w:after=\"{}\" w:line=\"{}\" w:lineRule=\"auto\"/>", tw(d.before), tw(d.after), (d.line * 240.0) as i64);
+        let mut ppr =
+            format!("<w:spacing w:before=\"{}\" w:after=\"{}\" w:line=\"{}\" w:lineRule=\"auto\"/>", tw(d.before), tw(d.after), (d.line * 240.0) as i64);
         if ps.heading_level().is_some() || ps == ParaStyle::Title {
             ppr.insert_str(0, "<w:keepNext/>");
             if let Some(l) = ps.heading_level() {
@@ -868,7 +896,11 @@ fn styles_xml(set: StyleSet) -> String {
         if d.italic {
             rpr.push_str("<w:i/>");
         }
-        rpr.push_str(&format!("<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/><w:szCs w:val=\"{1}\"/>", d.color.hex6().trim_start_matches('#').to_uppercase(), (d.size * 2.0).round() as i64));
+        rpr.push_str(&format!(
+            "<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/><w:szCs w:val=\"{1}\"/>",
+            d.color.hex6().trim_start_matches('#').to_uppercase(),
+            (d.size * 2.0).round() as i64
+        ));
         s.push_str(&format!("<w:rPr>{rpr}</w:rPr></w:style>"));
     }
     s.push_str("<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/><w:tblPr><w:tblInd w:w=\"0\" w:type=\"dxa\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"108\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>");
@@ -878,7 +910,9 @@ fn styles_xml(set: StyleSet) -> String {
 }
 
 fn numbering_xml(nums: &[(u32, ListKind)]) -> String {
-    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">");
+    let mut s = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+    );
     for (aid, kind) in [(0, ListKind::Bullet), (1, ListKind::Number)] {
         s.push_str(&format!("<w:abstractNum w:abstractNumId=\"{aid}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>"));
         for l in 0..9 {
@@ -990,7 +1024,11 @@ pub fn write(doc: &Document) -> Result<Vec<u8>> {
     pkg.add("_rels/.rels", b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/></Relationships>")?;
     let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>");
     for (id, ty, target, ext) in &w.rels {
-        rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{}\"{}/>", escape(target), if *ext { " TargetMode=\"External\"" } else { "" }));
+        rels.push_str(&format!(
+            "<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{}\"{}/>",
+            escape(target),
+            if *ext { " TargetMode=\"External\"" } else { "" }
+        ));
     }
     rels.push_str("</Relationships>");
     pkg.add("word/_rels/document.xml.rels", rels.as_bytes())?;
@@ -1023,7 +1061,9 @@ mod tests {
     use super::*;
     #[test]
     fn roundtrip() {
-        let mut d = super::super::markdown::read("# Heading\n\nPlain **bold** *it* [link](https://example.com)\n\n- a\n  - b\n\n1. x\n2. y\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n");
+        let mut d = super::super::markdown::read(
+            "# Heading\n\nPlain **bold** *it* [link](https://example.com)\n\n- a\n  - b\n\n1. x\n2. y\n\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n",
+        );
         d.settings.title = "My doc".into();
         d.settings.footer.center = "Page {PAGE} of {PAGES}".into();
         let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 40, 0, 0, 0, 20, 8, 2, 0, 0, 0];

@@ -167,7 +167,8 @@ impl Criteria {
             }
             _ => {
                 let s = c.to_text().unwrap_or_default();
-                let (op, rest) = ["<=", ">=", "<>", "=", "<", ">"].iter().find(|o| s.starts_with(**o)).map(|o| (*o, &s[o.len()..])).unwrap_or(("=", s.as_str()));
+                let (op, rest) =
+                    ["<=", ">=", "<>", "=", "<", ">"].iter().find(|o| s.starts_with(**o)).map(|o| (*o, &s[o.len()..])).unwrap_or(("=", s.as_str()));
                 cr.op = op;
                 if let Some(n) = crate::numfmt::parse_number(rest) {
                     cr.num = Some(n);
@@ -214,7 +215,11 @@ impl Criteria {
                 Value::Num(x) => eqop(x.partial_cmp(&n).unwrap_or(Ordering::Less)),
                 Value::Text(t) if self.op == "=" || self.op == "<>" => {
                     let same = crate::numfmt::parse_number(t) == Some(n);
-                    if self.op == "=" { same } else { !same }
+                    if self.op == "=" {
+                        same
+                    } else {
+                        !same
+                    }
                 }
                 _ => self.op == "<>",
             };

@@ -69,7 +69,10 @@ impl Geo {
         self.origin.y + self.hh + rows.pos(r) * self.z + sticky
     }
     fn rect(&self, cols: &AxisSizes, rows: &AxisSizes, r: Range) -> Rect {
-        Rect::from_min_max(pos2(self.x(cols, r.c1), self.y(rows, r.r1)), pos2(self.x(cols, r.c2) + cols.size(r.c2) * self.z, self.y(rows, r.r2) + rows.size(r.r2) * self.z))
+        Rect::from_min_max(
+            pos2(self.x(cols, r.c1), self.y(rows, r.r1)),
+            pos2(self.x(cols, r.c2) + cols.size(r.c2) * self.z, self.y(rows, r.r2) + rows.size(r.r2) * self.z),
+        )
     }
     fn col_at(&self, cols: &AxisSizes, sx: f32) -> u32 {
         let local = sx - self.origin.x;
@@ -137,7 +140,12 @@ fn cond_apply(sh: &affice_sheets::Sheet, cache: &CondCache, a: CellAddr) -> (Opt
             CondRule::Between(x, y) => n.map(|n| n >= x.min(*y) && n <= x.max(*y)).unwrap_or(false),
             CondRule::Equal(t) => v.to_value().display().eq_ignore_ascii_case(t),
             CondRule::Contains(t) => v.to_value().display().to_lowercase().contains(&t.to_lowercase()),
-            CondRule::Duplicate => cache.stats.get(i).and_then(|s| s.as_ref()).map(|(_, _, c)| !v.is_empty() && c.get(&v.to_value().display().to_lowercase()).copied().unwrap_or(0) > 1).unwrap_or(false),
+            CondRule::Duplicate => cache
+                .stats
+                .get(i)
+                .and_then(|s| s.as_ref())
+                .map(|(_, _, c)| !v.is_empty() && c.get(&v.to_value().display().to_lowercase()).copied().unwrap_or(0) > 1)
+                .unwrap_or(false),
             CondRule::Formula(_) => false,
             CondRule::Scale(c1, c2) => {
                 if let (Some(n), Some(Some((lo, hi, _)))) = (n, cache.stats.get(i)) {
@@ -183,13 +191,15 @@ pub fn chart_data(wb: &affice_sheets::Workbook, s: usize, src: Range, rows: bool
         let (r, c) = at(m, 0);
         matches!(val(r, c), CellValue::Text(_))
     }) && n_minor > 1;
-    let has_cats = n_major > 1 && (1.min(n_minor)..n_minor).all(|k| {
-        let (r, c) = at(0, k);
-        !matches!(val(r, c), CellValue::Num(_)) || !has_header
-    }) && (0..n_minor).any(|k| {
-        let (r, c) = at(0, k);
-        matches!(val(r, c), CellValue::Text(_))
-    });
+    let has_cats = n_major > 1
+        && (1.min(n_minor)..n_minor).all(|k| {
+            let (r, c) = at(0, k);
+            !matches!(val(r, c), CellValue::Num(_)) || !has_header
+        })
+        && (0..n_minor).any(|k| {
+            let (r, c) = at(0, k);
+            matches!(val(r, c), CellValue::Text(_))
+        });
     let first_minor = if has_header { 1 } else { 0 };
     let first_major = if has_cats { 1 } else { 0 };
     let categories: Vec<String> = (first_minor..n_minor)
@@ -361,7 +371,15 @@ impl SheetTab {
 
     fn borders_menu(&mut self, ui: &mut Ui) {
         let thin = Some(Border::thin());
-        let items: [(&str, u8); 7] = [("All borders", 0), ("Outside borders", 1), ("Top border", 2), ("Bottom border", 3), ("Left border", 4), ("Right border", 5), ("Thick bottom border", 6)];
+        let items: [(&str, u8); 7] = [
+            ("All borders", 0),
+            ("Outside borders", 1),
+            ("Top border", 2),
+            ("Bottom border", 3),
+            ("Left border", 4),
+            ("Right border", 5),
+            ("Thick bottom border", 6),
+        ];
         for (l, k) in items {
             if ui.button(l).clicked() {
                 self.snapshot();
@@ -381,7 +399,9 @@ impl SheetTab {
                     3 => apply(&mut self.wb, Range::new(r.r2, r.c1, r.r2, r.c2), &|st| st.borders[2] = thin),
                     4 => apply(&mut self.wb, Range::new(r.r1, r.c1, r.r2, r.c1), &|st| st.borders[3] = thin),
                     5 => apply(&mut self.wb, Range::new(r.r1, r.c2, r.r2, r.c2), &|st| st.borders[1] = thin),
-                    _ => apply(&mut self.wb, Range::new(r.r2, r.c1, r.r2, r.c2), &|st| st.borders[2] = Some(Border { style: BorderStyle::Medium, color: affice_core::Color::BLACK })),
+                    _ => apply(&mut self.wb, Range::new(r.r2, r.c1, r.r2, r.c2), &|st| {
+                        st.borders[2] = Some(Border { style: BorderStyle::Medium, color: affice_core::Color::BLACK })
+                    }),
                 }
                 self.dirty = true;
                 ui.close();
@@ -618,7 +638,13 @@ impl SheetTab {
         });
         ui.separator();
         if ui.button("Conditional Formatting…").clicked() {
-            self.dialog = Dialog::Cond { range: self.sel_used().a1(), rule: 0, a: String::new(), b: String::new(), fill: Some(affice_core::Color::rgb(0xf2, 0xdc, 0xdc)) };
+            self.dialog = Dialog::Cond {
+                range: self.sel_used().a1(),
+                rule: 0,
+                a: String::new(),
+                b: String::new(),
+                fill: Some(affice_core::Color::rgb(0xf2, 0xdc, 0xdc)),
+            };
         }
         if ui.button("Clear Conditional Formatting").clicked() {
             self.snapshot();
@@ -663,185 +689,205 @@ impl SheetTab {
     pub fn side_panels(&mut self, ctx: &egui::Context) {
         let p = pal(ctx);
         if self.find.open {
-            egui::TopBottomPanel::top("sh-find").frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(8, 4)).stroke(stroke(1.0, p.hairline))).show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Find");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.find.query).desired_width(160.0));
-                    if self.find.focus {
-                        r.request_focus();
-                        self.find.focus = false;
-                    }
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.find_next(ui.input(|i| i.modifiers.shift));
-                        r.request_focus();
-                    }
-                    ui.label("Replace with");
-                    ui.add(egui::TextEdit::singleline(&mut self.find.replace).desired_width(140.0));
-                    ui.checkbox(&mut self.find.opts.match_case, "Match case");
-                    ui.checkbox(&mut self.find.opts.whole_cell, "Whole cell");
-                    ui.checkbox(&mut self.find.opts.in_formulas, "In formulas");
-                    if ui.button("Previous").clicked() {
-                        self.find_next(true);
-                    }
-                    if ui.button("Next").clicked() {
-                        self.find_next(false);
-                    }
-                    if ui.button("Replace All").clicked() {
-                        self.replace_all();
-                    }
-                    ui.label(egui::RichText::new(&self.find.message).color(p.muted));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tool(ui, "Close", "").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                            self.find.open = false;
-                            self.refocus(ui.ctx());
+            egui::TopBottomPanel::top("sh-find")
+                .frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(8, 4)).stroke(stroke(1.0, p.hairline)))
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Find");
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.find.query).desired_width(160.0));
+                        if self.find.focus {
+                            r.request_focus();
+                            self.find.focus = false;
                         }
-                    });
-                });
-            });
-        }
-        // formula bar
-        egui::TopBottomPanel::top("sh-formula").exact_height(28.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(ctx, |ui| {
-            let r = ui.max_rect().expand2(vec2(6.0, 3.0));
-            ui.painter().hline(r.x_range(), r.bottom() - 0.5, stroke(1.0, p.hairline));
-            ui.horizontal_centered(|ui| {
-                let mut name = ctx.data(|d| d.get_temp::<String>(egui::Id::new("namebox"))).unwrap_or_default();
-                let sel = self.sel();
-                let label = if sel.is_single() || self.wb.sheets[self.s()].merge_at(self.cur) == Some(sel) { self.cur.a1() } else { sel.a1() };
-                let mut label_copy = label.clone();
-                let nb_focused = ui.memory(|m| m.has_focus(egui::Id::new("namebox-edit")));
-                let nb = ui.add(egui::TextEdit::singleline(if nb_focused { &mut name } else { &mut label_copy }).id(egui::Id::new("namebox-edit")).desired_width(90.0).font(egui::TextStyle::Monospace));
-                if nb.gained_focus() {
-                    name = label.clone();
-                }
-                if nb.has_focus() {
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("namebox"), name.clone()));
-                }
-                if nb.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    self.go_to(&name);
-                    self.refocus(ctx);
-                }
-                ui.label(egui::RichText::new("fx").italics().color(p.muted));
-                let editing_here = self.edit.as_ref().map(|e| e.sheet == self.s()).unwrap_or(false);
-                let mut shown = if editing_here { String::new() } else { self.wb.input_text(self.s(), self.cur) };
-                let id = egui::Id::new("formula-bar");
-                let text: &mut String = match &mut self.edit {
-                    Some(e) if editing_here => &mut e.text,
-                    _ => &mut shown,
-                };
-                let resp = ui.add(egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).lock_focus(true));
-                if resp.gained_focus() && !editing_here {
-                    self.begin_edit(None, EditFrom::Bar);
-                    if let Some(e) = &mut self.edit {
-                        e.focus = false;
-                    }
-                }
-                if resp.has_focus() {
-                    if let Some(e) = &mut self.edit {
-                        e.from = EditFrom::Bar;
-                    }
-                    if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.commit_edit();
-                        self.move_cur(1, 0, false);
-                        self.refocus(ctx);
-                    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
-                        self.cancel_edit();
-                        self.refocus(ctx);
-                    } else if ui.input(|i| i.key_pressed(Key::Tab)) {
-                        self.commit_edit();
-                        self.move_cur(0, 1, false);
-                        self.refocus(ctx);
-                    }
-                }
-            });
-        });
-        // sheet tabs
-        egui::TopBottomPanel::bottom("sh-tabs").exact_height(26.0).frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(4, 0))).show(ctx, |ui| {
-            let r = ui.max_rect().expand2(vec2(4.0, 0.0));
-            ui.painter().hline(r.x_range(), r.top() + 0.5, stroke(1.0, p.hairline));
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                if tool(ui, " + ", "Add sheet").clicked() {
-                    self.add_sheet();
-                }
-                ui.add_space(4.0);
-                let mut switch = None;
-                let mut action: Option<(usize, u8)> = None;
-                for i in 0..self.wb.sheets.len() {
-                    let active = i == self.s();
-                    let name = self.wb.sheets[i].name.clone();
-                    let g = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(12.5), if active { p.text } else { p.muted });
-                    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 24.0, 24.0), Sense::click());
-                    if active {
-                        ui.painter().rect_filled(rect, 0.0, p.field);
-                        ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, stroke(2.0, p.accent));
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(rect, 0.0, p.hover);
-                    }
-                    if let Some(tc) = self.wb.sheets[i].tab_color {
-                        ui.painter().hline(rect.shrink(4.0).x_range(), rect.top() + 2.0, stroke(2.0, c32(tc)));
-                    }
-                    ui.painter().vline(rect.right(), rect.y_range().shrink(5.0), stroke(1.0, p.hairline));
-                    ui.painter().galley(rect.center() - g.size() / 2.0, g, p.text);
-                    if resp.double_clicked() {
-                        action = Some((i, 1));
-                    } else if resp.clicked() {
-                        switch = Some(i);
-                    }
-                    resp.context_menu(|ui| {
-                        for (k, l) in [(1u8, "Rename…"), (2, "Duplicate"), (3, "Delete"), (4, "Move Left"), (5, "Move Right")] {
-                            if ui.button(l).clicked() {
-                                action = Some((i, k));
-                                ui.close();
-                            }
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                            self.find_next(ui.input(|i| i.modifiers.shift));
+                            r.request_focus();
                         }
-                        ui.menu_button("Tab Colour", |ui| {
-                            for (c, l) in [(None, "None"), (Some(affice_core::Color::rgb(0x2f, 0x5d, 0x8a)), "Blue"), (Some(affice_core::Color::rgb(0x3d, 0x7a, 0x5a)), "Green"), (Some(affice_core::Color::rgb(0xa3, 0x3b, 0x3b)), "Red"), (Some(affice_core::Color::rgb(0x9a, 0x6b, 0x1f)), "Amber"), (Some(affice_core::Color::rgb(0x6a, 0x4c, 0x93)), "Purple")] {
-                                if ui.button(l).clicked() {
-                                    self.wb.sheets[i].tab_color = c;
-                                    self.dirty = true;
-                                    ui.close();
-                                }
+                        ui.label("Replace with");
+                        ui.add(egui::TextEdit::singleline(&mut self.find.replace).desired_width(140.0));
+                        ui.checkbox(&mut self.find.opts.match_case, "Match case");
+                        ui.checkbox(&mut self.find.opts.whole_cell, "Whole cell");
+                        ui.checkbox(&mut self.find.opts.in_formulas, "In formulas");
+                        if ui.button("Previous").clicked() {
+                            self.find_next(true);
+                        }
+                        if ui.button("Next").clicked() {
+                            self.find_next(false);
+                        }
+                        if ui.button("Replace All").clicked() {
+                            self.replace_all();
+                        }
+                        ui.label(egui::RichText::new(&self.find.message).color(p.muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if tool(ui, "Close", "").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                                self.find.open = false;
+                                self.refocus(ui.ctx());
                             }
                         });
                     });
-                }
-                if let Some(i) = switch {
-                    self.switch_sheet(i);
-                }
-                if let Some((i, k)) = action {
-                    match k {
-                        1 => self.dialog = Dialog::RenameSheet(i, self.wb.sheets[i].name.clone()),
-                        2 => {
-                            self.snapshot();
-                            let n = affice_sheets::ops::duplicate_sheet(&mut self.wb, i);
-                            self.wb.active = n;
-                            self.changed();
+                });
+        }
+        // formula bar
+        egui::TopBottomPanel::top("sh-formula").exact_height(28.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(
+            ctx,
+            |ui| {
+                let r = ui.max_rect().expand2(vec2(6.0, 3.0));
+                ui.painter().hline(r.x_range(), r.bottom() - 0.5, stroke(1.0, p.hairline));
+                ui.horizontal_centered(|ui| {
+                    let mut name = ctx.data(|d| d.get_temp::<String>(egui::Id::new("namebox"))).unwrap_or_default();
+                    let sel = self.sel();
+                    let label = if sel.is_single() || self.wb.sheets[self.s()].merge_at(self.cur) == Some(sel) { self.cur.a1() } else { sel.a1() };
+                    let mut label_copy = label.clone();
+                    let nb_focused = ui.memory(|m| m.has_focus(egui::Id::new("namebox-edit")));
+                    let nb = ui.add(
+                        egui::TextEdit::singleline(if nb_focused { &mut name } else { &mut label_copy })
+                            .id(egui::Id::new("namebox-edit"))
+                            .desired_width(90.0)
+                            .font(egui::TextStyle::Monospace),
+                    );
+                    if nb.gained_focus() {
+                        name = label.clone();
+                    }
+                    if nb.has_focus() {
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::new("namebox"), name.clone()));
+                    }
+                    if nb.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        self.go_to(&name);
+                        self.refocus(ctx);
+                    }
+                    ui.label(egui::RichText::new("fx").italics().color(p.muted));
+                    let editing_here = self.edit.as_ref().map(|e| e.sheet == self.s()).unwrap_or(false);
+                    let mut shown = if editing_here { String::new() } else { self.wb.input_text(self.s(), self.cur) };
+                    let id = egui::Id::new("formula-bar");
+                    let text: &mut String = match &mut self.edit {
+                        Some(e) if editing_here => &mut e.text,
+                        _ => &mut shown,
+                    };
+                    let resp = ui.add(egui::TextEdit::singleline(text).id(id).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).lock_focus(true));
+                    if resp.gained_focus() && !editing_here {
+                        self.begin_edit(None, EditFrom::Bar);
+                        if let Some(e) = &mut self.edit {
+                            e.focus = false;
                         }
-                        3 => {
-                            if self.wb.sheets.len() > 1 {
+                    }
+                    if resp.has_focus() {
+                        if let Some(e) = &mut self.edit {
+                            e.from = EditFrom::Bar;
+                        }
+                        if ui.input(|i| i.key_pressed(Key::Enter)) {
+                            self.commit_edit();
+                            self.move_cur(1, 0, false);
+                            self.refocus(ctx);
+                        } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+                            self.cancel_edit();
+                            self.refocus(ctx);
+                        } else if ui.input(|i| i.key_pressed(Key::Tab)) {
+                            self.commit_edit();
+                            self.move_cur(0, 1, false);
+                            self.refocus(ctx);
+                        }
+                    }
+                });
+            },
+        );
+        // sheet tabs
+        egui::TopBottomPanel::bottom("sh-tabs").exact_height(26.0).frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(4, 0))).show(
+            ctx,
+            |ui| {
+                let r = ui.max_rect().expand2(vec2(4.0, 0.0));
+                ui.painter().hline(r.x_range(), r.top() + 0.5, stroke(1.0, p.hairline));
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    if tool(ui, " + ", "Add sheet").clicked() {
+                        self.add_sheet();
+                    }
+                    ui.add_space(4.0);
+                    let mut switch = None;
+                    let mut action: Option<(usize, u8)> = None;
+                    for i in 0..self.wb.sheets.len() {
+                        let active = i == self.s();
+                        let name = self.wb.sheets[i].name.clone();
+                        let g = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(12.5), if active { p.text } else { p.muted });
+                        let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 24.0, 24.0), Sense::click());
+                        if active {
+                            ui.painter().rect_filled(rect, 0.0, p.field);
+                            ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, stroke(2.0, p.accent));
+                        } else if resp.hovered() {
+                            ui.painter().rect_filled(rect, 0.0, p.hover);
+                        }
+                        if let Some(tc) = self.wb.sheets[i].tab_color {
+                            ui.painter().hline(rect.shrink(4.0).x_range(), rect.top() + 2.0, stroke(2.0, c32(tc)));
+                        }
+                        ui.painter().vline(rect.right(), rect.y_range().shrink(5.0), stroke(1.0, p.hairline));
+                        ui.painter().galley(rect.center() - g.size() / 2.0, g, p.text);
+                        if resp.double_clicked() {
+                            action = Some((i, 1));
+                        } else if resp.clicked() {
+                            switch = Some(i);
+                        }
+                        resp.context_menu(|ui| {
+                            for (k, l) in [(1u8, "Rename…"), (2, "Duplicate"), (3, "Delete"), (4, "Move Left"), (5, "Move Right")] {
+                                if ui.button(l).clicked() {
+                                    action = Some((i, k));
+                                    ui.close();
+                                }
+                            }
+                            ui.menu_button("Tab Colour", |ui| {
+                                for (c, l) in [
+                                    (None, "None"),
+                                    (Some(affice_core::Color::rgb(0x2f, 0x5d, 0x8a)), "Blue"),
+                                    (Some(affice_core::Color::rgb(0x3d, 0x7a, 0x5a)), "Green"),
+                                    (Some(affice_core::Color::rgb(0xa3, 0x3b, 0x3b)), "Red"),
+                                    (Some(affice_core::Color::rgb(0x9a, 0x6b, 0x1f)), "Amber"),
+                                    (Some(affice_core::Color::rgb(0x6a, 0x4c, 0x93)), "Purple"),
+                                ] {
+                                    if ui.button(l).clicked() {
+                                        self.wb.sheets[i].tab_color = c;
+                                        self.dirty = true;
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    if let Some(i) = switch {
+                        self.switch_sheet(i);
+                    }
+                    if let Some((i, k)) = action {
+                        match k {
+                            1 => self.dialog = Dialog::RenameSheet(i, self.wb.sheets[i].name.clone()),
+                            2 => {
                                 self.snapshot();
-                                affice_sheets::ops::delete_sheet(&mut self.wb, i);
-                                self.wb.active = self.wb.active.min(self.wb.sheets.len() - 1);
+                                let n = affice_sheets::ops::duplicate_sheet(&mut self.wb, i);
+                                self.wb.active = n;
                                 self.changed();
                             }
+                            3 => {
+                                if self.wb.sheets.len() > 1 {
+                                    self.snapshot();
+                                    affice_sheets::ops::delete_sheet(&mut self.wb, i);
+                                    self.wb.active = self.wb.active.min(self.wb.sheets.len() - 1);
+                                    self.changed();
+                                }
+                            }
+                            4 if i > 0 => {
+                                self.snapshot();
+                                self.wb.sheets.swap(i, i - 1);
+                                self.wb.active = i - 1;
+                                self.changed();
+                            }
+                            5 if i + 1 < self.wb.sheets.len() => {
+                                self.snapshot();
+                                self.wb.sheets.swap(i, i + 1);
+                                self.wb.active = i + 1;
+                                self.changed();
+                            }
+                            _ => {}
                         }
-                        4 if i > 0 => {
-                            self.snapshot();
-                            self.wb.sheets.swap(i, i - 1);
-                            self.wb.active = i - 1;
-                            self.changed();
-                        }
-                        5 if i + 1 < self.wb.sheets.len() => {
-                            self.snapshot();
-                            self.wb.sheets.swap(i, i + 1);
-                            self.wb.active = i + 1;
-                            self.changed();
-                        }
-                        _ => {}
                     }
-                }
-            });
-        });
+                });
+            },
+        );
     }
 
     fn go_to(&mut self, text: &str) {
@@ -1025,7 +1071,8 @@ impl SheetTab {
                 }
             }
             Dialog::Cond { range, rule, a, b, fill } => {
-                const RULES: [&str; 9] = ["Greater than", "Less than", "Between", "Equal to", "Text contains", "Duplicate values", "Colour scale", "Data bar", "Formula is true"];
+                const RULES: [&str; 9] =
+                    ["Greater than", "Less than", "Between", "Equal to", "Text contains", "Duplicate values", "Colour scale", "Data bar", "Formula is true"];
                 let ok = modal(ctx, "Conditional Formatting", &mut close, |ui| {
                     egui::Grid::new("cond").num_columns(2).show(ui, |ui| {
                         widgets::row(ui, "Range", |ui| {
@@ -1217,7 +1264,17 @@ impl SheetTab {
                 cp.rect_filled(r, 0.0, Color32::WHITE);
                 cp.rect_stroke(r, 0.0, stroke(1.0, if self.selected_chart == Some(i) { p.accent } else { Color32::from_gray(190) }), egui::StrokeKind::Inside);
                 let (cats, series) = chart_data(&self.wb, s, ch.source, ch.series_in_rows);
-                let chart = charts::Chart { kind: chart_kind(ch.kind), title: &ch.title, categories: &cats, series: &series, legend: series.len() > 1 || ch.kind == ChartKind::Pie, colors: &charts::DEFAULT_COLORS, text: Color32::from_gray(60), grid: Color32::from_gray(225), background: None };
+                let chart = charts::Chart {
+                    kind: chart_kind(ch.kind),
+                    title: &ch.title,
+                    categories: &cats,
+                    series: &series,
+                    legend: series.len() > 1 || ch.kind == ChartKind::Pie,
+                    colors: &charts::DEFAULT_COLORS,
+                    text: Color32::from_gray(60),
+                    grid: Color32::from_gray(225),
+                    background: None,
+                };
                 charts::paint(&cp, r, &chart, z);
                 if self.selected_chart == Some(i) {
                     cp.rect_filled(Rect::from_center_size(r.right_bottom(), vec2(8.0, 8.0)), 0.0, p.accent);
@@ -1272,7 +1329,11 @@ impl SheetTab {
                     continue;
                 }
                 let r = Rect::from_min_size(pos2(x0, ch_rect.top()), vec2(w, hh));
-                let cp = painter.with_clip_rect(if c < fc { Rect::from_min_max(ch_rect.min, pos2(ch_rect.left() + g.fw, ch_rect.bottom())) } else { Rect::from_min_max(pos2(ch_rect.left() + g.fw, ch_rect.top()), ch_rect.max) });
+                let cp = painter.with_clip_rect(if c < fc {
+                    Rect::from_min_max(ch_rect.min, pos2(ch_rect.left() + g.fw, ch_rect.bottom()))
+                } else {
+                    Rect::from_min_max(pos2(ch_rect.left() + g.fw, ch_rect.top()), ch_rect.max)
+                });
                 let active = c >= sel.c1 && c <= sel.c2;
                 if active {
                     cp.rect_filled(r, 0.0, p.header_active);
@@ -1289,7 +1350,11 @@ impl SheetTab {
                     continue;
                 }
                 let rr = Rect::from_min_size(pos2(rh_rect.left(), y0), vec2(hw, h));
-                let cp = painter.with_clip_rect(if r < fr { Rect::from_min_max(rh_rect.min, pos2(rh_rect.right(), rh_rect.top() + g.fh)) } else { Rect::from_min_max(pos2(rh_rect.left(), rh_rect.top() + g.fh), rh_rect.max) });
+                let cp = painter.with_clip_rect(if r < fr {
+                    Rect::from_min_max(rh_rect.min, pos2(rh_rect.right(), rh_rect.top() + g.fh))
+                } else {
+                    Rect::from_min_max(pos2(rh_rect.left(), rh_rect.top() + g.fh), rh_rect.max)
+                });
                 let active = r >= sel.r1 && r <= sel.r2;
                 if active {
                     cp.rect_filled(rr, 0.0, p.header_active);
@@ -1345,7 +1410,17 @@ impl SheetTab {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn paint_region(&self, painter: &egui::Painter, g: &Geo, cols: &AxisSizes, rows: &AxisSizes, rr: std::ops::RangeInclusive<u32>, cc: std::ops::RangeInclusive<u32>, cache: &CondCache, grid: Color32) {
+    fn paint_region(
+        &self,
+        painter: &egui::Painter,
+        g: &Geo,
+        cols: &AxisSizes,
+        rows: &AxisSizes,
+        rr: std::ops::RangeInclusive<u32>,
+        cc: std::ops::RangeInclusive<u32>,
+        cache: &CondCache,
+        grid: Color32,
+    ) {
         let s = self.s();
         let sh = &self.wb.sheets[s];
         let z = g.z;
@@ -1526,7 +1601,11 @@ impl SheetTab {
                 let note = sh.get(a).map(|c| c.note.is_some()).unwrap_or(false);
                 if note {
                     let tr = rect.right_top();
-                    cp.add(egui::Shape::convex_polygon(vec![tr, tr + vec2(0.0, 6.0), tr - vec2(6.0, 0.0)], Color32::from_rgb(0xc0, 0x63, 0x2b), egui::Stroke::NONE));
+                    cp.add(egui::Shape::convex_polygon(
+                        vec![tr, tr + vec2(0.0, 6.0), tr - vec2(6.0, 0.0)],
+                        Color32::from_rgb(0xc0, 0x63, 0x2b),
+                        egui::Stroke::NONE,
+                    ));
                 }
             }
         }
@@ -1535,7 +1614,11 @@ impl SheetTab {
             if cell.note.is_some() && cell.value.is_empty() && a.row >= r0 && a.row <= r1 && a.col >= c0 && a.col <= c1 {
                 let rect = g.rect(cols, rows, Range::cell(*a));
                 let tr = rect.right_top();
-                painter.add(egui::Shape::convex_polygon(vec![tr, tr + vec2(0.0, 6.0), tr - vec2(6.0, 0.0)], Color32::from_rgb(0xc0, 0x63, 0x2b), egui::Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(
+                    vec![tr, tr + vec2(0.0, 6.0), tr - vec2(6.0, 0.0)],
+                    Color32::from_rgb(0xc0, 0x63, 0x2b),
+                    egui::Stroke::NONE,
+                ));
             }
         }
     }
@@ -1873,7 +1956,13 @@ impl SheetTab {
             });
             e.focus = true;
         }
-        let te = egui::TextEdit::singleline(&mut e.text).id(id).frame(false).font(FontId::new(size, fam)).margin(egui::Margin::symmetric(3, 1)).lock_focus(true).vertical_align(egui::Align::Center);
+        let te = egui::TextEdit::singleline(&mut e.text)
+            .id(id)
+            .frame(false)
+            .font(FontId::new(size, fam))
+            .margin(egui::Margin::symmetric(3, 1))
+            .lock_focus(true)
+            .vertical_align(egui::Align::Center);
         let r = ui.put(rect, te);
         if e.focus {
             r.request_focus();
@@ -1893,18 +1982,21 @@ impl SheetTab {
                 let hits: Vec<_> = affice_sheets::functions::catalog().into_iter().filter(|(n, _)| n.starts_with(&up)).take(8).collect();
                 if !hits.is_empty() && !(hits.len() == 1 && hits[0].0 == up) {
                     let mut pick = None;
-                    egui::Area::new(egui::Id::new("fn-hints")).fixed_pos(rect.left_bottom() + vec2(0.0, 2.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-                        egui::Frame::popup(ui.style()).inner_margin(4).show(ui, |ui| {
-                            for (n, cat) in &hits {
-                                ui.horizontal(|ui| {
-                                    if ui.add(egui::Label::new(egui::RichText::new(*n).monospace()).sense(Sense::click())).clicked() {
-                                        pick = Some(n.to_string());
-                                    }
-                                    ui.label(egui::RichText::new(*cat).small().color(p.muted));
-                                });
-                            }
-                        });
-                    });
+                    egui::Area::new(egui::Id::new("fn-hints")).fixed_pos(rect.left_bottom() + vec2(0.0, 2.0)).order(egui::Order::Foreground).show(
+                        ui.ctx(),
+                        |ui| {
+                            egui::Frame::popup(ui.style()).inner_margin(4).show(ui, |ui| {
+                                for (n, cat) in &hits {
+                                    ui.horizontal(|ui| {
+                                        if ui.add(egui::Label::new(egui::RichText::new(*n).monospace()).sense(Sense::click())).clicked() {
+                                            pick = Some(n.to_string());
+                                        }
+                                        ui.label(egui::RichText::new(*cat).small().color(p.muted));
+                                    });
+                                }
+                            });
+                        },
+                    );
                     if let Some(n) = pick {
                         let cut = e.text.len() - tail.len();
                         e.text.truncate(cut);
@@ -2049,7 +2141,10 @@ impl SheetTab {
                     let r = r.clamp(sel.r1 as i64, sel.r2 as i64) as u32;
                     let c = c.clamp(sel.c1 as i64, sel.c2 as i64) as u32;
                     // keep the selection: anchor stays the far corner
-                    let far = CellAddr::new(if a.row == sel.r1 && a.col == sel.c1 { sel.r2 } else { sel.r1 }, if a.row == sel.r1 && a.col == sel.c1 { sel.c2 } else { sel.c1 });
+                    let far = CellAddr::new(
+                        if a.row == sel.r1 && a.col == sel.c1 { sel.r2 } else { sel.r1 },
+                        if a.row == sel.r1 && a.col == sel.c1 { sel.c2 } else { sel.c1 },
+                    );
                     self.cur = CellAddr::new(r, c);
                     self.anchor = if Range::from_corners(self.cur, a) == sel { a } else { far };
                     if Range::from_corners(self.cur, self.anchor) != sel {

@@ -389,7 +389,13 @@ impl Workbook {
             CellValue::Num(n) => {
                 let fmt = self.style(c.style).num_fmt();
                 if crate::numfmt::is_date_format(fmt) {
-                    let code = if n.fract() == 0.0 { "yyyy-mm-dd" } else if *n < 1.0 { "h:mm:ss" } else { "yyyy-mm-dd h:mm:ss" };
+                    let code = if n.fract() == 0.0 {
+                        "yyyy-mm-dd"
+                    } else if *n < 1.0 {
+                        "h:mm:ss"
+                    } else {
+                        "yyyy-mm-dd h:mm:ss"
+                    };
                     crate::numfmt::format(&crate::Value::Num(*n), code).text
                 } else if fmt.contains('%') {
                     format!("{}%", crate::engine::value::format_general(n * 100.0))
@@ -400,7 +406,11 @@ impl Workbook {
             CellValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
             CellValue::Text(t) => {
                 // keep text that looks like a number as text
-                if interpret_input(t).0 != CellValue::Text(t.clone()) { format!("'{t}") } else { t.clone() }
+                if interpret_input(t).0 != CellValue::Text(t.clone()) {
+                    format!("'{t}")
+                } else {
+                    t.clone()
+                }
             }
             CellValue::Err(e) => e.as_str().into(),
         }

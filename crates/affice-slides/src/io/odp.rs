@@ -74,7 +74,13 @@ fn graphic_props(g: &X, st: &mut GStyle, gradients: &HashMap<String, Fill>, imag
         Some(kind) => {
             let paint = Paint::Rgb(g.attr("svg:stroke-color").and_then(Color::parse).unwrap_or(Color::rgb(0x34, 0x65, 0xa4)));
             let width = len(g.attr("svg:stroke-width")).unwrap_or(1.0).max(0.75);
-            st.stroke = Some(Some(Stroke { paint, width, dash: if kind == "dash" { Dash::Dash } else { Dash::Solid }, head: if g.attr("draw:marker-start").is_some() { Arrow::Triangle } else { Arrow::None }, tail: if g.attr("draw:marker-end").is_some() { Arrow::Triangle } else { Arrow::None } }));
+            st.stroke = Some(Some(Stroke {
+                paint,
+                width,
+                dash: if kind == "dash" { Dash::Dash } else { Dash::Solid },
+                head: if g.attr("draw:marker-start").is_some() { Arrow::Triangle } else { Arrow::None },
+                tail: if g.attr("draw:marker-end").is_some() { Arrow::Triangle } else { Arrow::None },
+            }));
         }
         None => {}
     }
@@ -87,7 +93,9 @@ fn graphic_props(g: &X, st: &mut GStyle, gradients: &HashMap<String, Fill>, imag
     if g.attr("draw:fit-to-size") == Some("shrink-to-fit") || g.attr("style:shrink-to-fit") == Some("true") {
         st.shrink = true;
     }
-    if let (Some(l), Some(t), Some(r), Some(b)) = (len(g.attr("fo:padding-left")), len(g.attr("fo:padding-top")), len(g.attr("fo:padding-right")), len(g.attr("fo:padding-bottom"))) {
+    if let (Some(l), Some(t), Some(r), Some(b)) =
+        (len(g.attr("fo:padding-left")), len(g.attr("fo:padding-top")), len(g.attr("fo:padding-right")), len(g.attr("fo:padding-bottom")))
+    {
         st.pad = Some([l, t, r, b]);
     }
 }
@@ -99,8 +107,14 @@ fn read_styles(roots: &[&X], pkg: Option<&Package>) -> Styles {
     for root in roots {
         if let Some(s) = root.child("styles") {
             for g in s.children_named("gradient") {
-                if let (Some(n), Some(a), Some(b)) = (g.attr("draw:name"), g.attr("draw:start-color").and_then(Color::parse), g.attr("draw:end-color").and_then(Color::parse)) {
-                    let angle = g.attr("draw:angle").and_then(|v| v.trim_end_matches("deg").parse::<f32>().ok()).map(|a| if a > 360.0 { a / 10.0 } else { a }).unwrap_or(0.0);
+                if let (Some(n), Some(a), Some(b)) =
+                    (g.attr("draw:name"), g.attr("draw:start-color").and_then(Color::parse), g.attr("draw:end-color").and_then(Color::parse))
+                {
+                    let angle = g
+                        .attr("draw:angle")
+                        .and_then(|v| v.trim_end_matches("deg").parse::<f32>().ok())
+                        .map(|a| if a > 360.0 { a / 10.0 } else { a })
+                        .unwrap_or(0.0);
                     gradients.insert(n.to_string(), Fill::Gradient(vec![(0.0, Paint::Rgb(a)), (1.0, Paint::Rgb(b))], (90.0 - angle).rem_euclid(360.0)));
                 }
             }
@@ -298,7 +312,9 @@ impl Reader<'_> {
         let mut rot = 0.0;
         if let Some(t) = e.attr("draw:transform") {
             // "rotate (0.5236) translate (3cm 4cm)"
-            if let Some(r) = t.split("rotate").nth(1).and_then(|s| s.trim().trim_start_matches('(').split(')').next()).and_then(|v| v.trim().parse::<f32>().ok()) {
+            if let Some(r) =
+                t.split("rotate").nth(1).and_then(|s| s.trim().trim_start_matches('(').split(')').next()).and_then(|v| v.trim().parse::<f32>().ok())
+            {
                 rot = -r.to_degrees();
             }
             if let Some(tr) = t.split("translate").nth(1).and_then(|s| s.trim().trim_start_matches('(').split(')').next()) {
@@ -314,7 +330,19 @@ impl Reader<'_> {
                 }
             }
         }
-        El { id: self.next, x, y, w, h, rot: rot.rem_euclid(360.0), flip_h: false, flip_v: false, placeholder: None, name: e.attr("draw:name").unwrap_or("").into(), content: Content::Group(vec![]) }
+        El {
+            id: self.next,
+            x,
+            y,
+            w,
+            h,
+            rot: rot.rem_euclid(360.0),
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: e.attr("draw:name").unwrap_or("").into(),
+            content: Content::Group(vec![]),
+        }
     }
     fn gstyle(&self, e: &X) -> GStyle {
         let mut g = e.attr("presentation:style-name").and_then(|s| self.st.graphic.get(s)).cloned().unwrap_or_default();
@@ -361,7 +389,14 @@ impl Reader<'_> {
                     if let Some(p) = g.pad {
                         text.inset = p;
                     }
-                    el.content = Content::Shape(Shape { geom: Geom::Rect, custom: vec![], fill: g.fill.clone().unwrap_or(Fill::None), stroke: g.stroke.clone().flatten(), text, textbox: true });
+                    el.content = Content::Shape(Shape {
+                        geom: Geom::Rect,
+                        custom: vec![],
+                        fill: g.fill.clone().unwrap_or(Fill::None),
+                        stroke: g.stroke.clone().flatten(),
+                        text,
+                        textbox: true,
+                    });
                     return Some(el);
                 }
                 if let Some(img) = e.child("image") {
@@ -381,7 +416,11 @@ impl Reader<'_> {
                 if let Some(t) = e.child("table") {
                     let mut rows = Vec::new();
                     let mut cells = Vec::new();
-                    let cols = t.children_named("table-column").map(|c| c.attr("table:number-columns-repeated").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1)).sum::<usize>().max(1);
+                    let cols = t
+                        .children_named("table-column")
+                        .map(|c| c.attr("table:number-columns-repeated").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1))
+                        .sum::<usize>()
+                        .max(1);
                     let mut trs: Vec<&X> = t.children_named("table-row").collect();
                     if let Some(h) = t.child("table-header-rows") {
                         trs = h.children_named("table-row").chain(trs).collect();
@@ -391,7 +430,12 @@ impl Reader<'_> {
                         let mut row = Vec::new();
                         for c in tr.elements() {
                             match c.local() {
-                                "table-cell" => row.push(Cell { text: TextBody { inset: [7.0, 4.0, 7.0, 4.0], ..self.text(c, &TextRun { size: Some(14.0), ..Default::default() }, None) }, colspan: c.attr("table:number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1), rowspan: c.attr("table:number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1), ..Default::default() }),
+                                "table-cell" => row.push(Cell {
+                                    text: TextBody { inset: [7.0, 4.0, 7.0, 4.0], ..self.text(c, &TextRun { size: Some(14.0), ..Default::default() }, None) },
+                                    colspan: c.attr("table:number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
+                                    rowspan: c.attr("table:number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
+                                    ..Default::default()
+                                }),
                                 "covered-table-cell" => row.push(Cell { merged: true, ..Default::default() }),
                                 _ => {}
                             }
@@ -401,7 +445,13 @@ impl Reader<'_> {
                         }
                         cells.push(row);
                     }
-                    el.content = Content::Table(SlideTable { cols: vec![el.w / cols as f32; cols], rows, cells, header: t.attr("table:use-first-row-styles") == Some("true"), banded: t.attr("table:use-banding-rows-styles") == Some("true") });
+                    el.content = Content::Table(SlideTable {
+                        cols: vec![el.w / cols as f32; cols],
+                        rows,
+                        cells,
+                        header: t.attr("table:use-first-row-styles") == Some("true"),
+                        banded: t.attr("table:use-banding-rows-styles") == Some("true"),
+                    });
                     return Some(el);
                 }
                 None
@@ -445,10 +495,13 @@ impl Reader<'_> {
                     if let (Some(pts), Some(vb)) = (e.attr("draw:points"), e.attr("svg:viewBox")) {
                         let v: Vec<f32> = vb.split_whitespace().filter_map(|x| x.parse().ok()).collect();
                         if v.len() == 4 && v[2] > 0.0 && v[3] > 0.0 {
-                            let path: Vec<(f32, f32)> = pts.split_whitespace().filter_map(|p| {
-                                let (a, b) = p.split_once(',')?;
-                                Some(((a.parse::<f32>().ok()? - v[0]) / v[2], (b.parse::<f32>().ok()? - v[1]) / v[3]))
-                            }).collect();
+                            let path: Vec<(f32, f32)> = pts
+                                .split_whitespace()
+                                .filter_map(|p| {
+                                    let (a, b) = p.split_once(',')?;
+                                    Some(((a.parse::<f32>().ok()? - v[0]) / v[2], (b.parse::<f32>().ok()? - v[1]) / v[3]))
+                                })
+                                .collect();
                             if path.len() > 1 {
                                 custom.push(path);
                             }
@@ -473,8 +526,16 @@ impl Reader<'_> {
                     text.inset = p;
                 }
                 let default_fill = if geom == Geom::Line { Fill::None } else { Fill::Solid(Paint::Rgb(Color::rgb(0x72, 0x9f, 0xcf))) };
-                let default_stroke = Some(Stroke { paint: Paint::Rgb(Color::rgb(0x34, 0x65, 0xa4)), width: 1.0, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None });
-                el.content = Content::Shape(Shape { geom, custom, fill: g.fill.clone().unwrap_or(default_fill), stroke: g.stroke.clone().unwrap_or(default_stroke), text, textbox: false });
+                let default_stroke =
+                    Some(Stroke { paint: Paint::Rgb(Color::rgb(0x34, 0x65, 0xa4)), width: 1.0, dash: Dash::Solid, head: Arrow::None, tail: Arrow::None });
+                el.content = Content::Shape(Shape {
+                    geom,
+                    custom,
+                    fill: g.fill.clone().unwrap_or(default_fill),
+                    stroke: g.stroke.clone().unwrap_or(default_stroke),
+                    text,
+                    textbox: false,
+                });
                 Some(el)
             }
             "g" => {
@@ -563,17 +624,20 @@ pub fn read(bytes: &[u8]) -> Result<Presentation> {
                 pres.background = b.clone();
             }
         }
-        let notes = page.child("notes").map(|n| {
-            let mut out = Vec::new();
-            for f in n.children_named("frame") {
-                if f.attr("presentation:class") == Some("notes") {
-                    if let Some(tb) = f.child("text-box") {
-                        out.extend(tb.children_named("p").map(|p| p.text()));
+        let notes = page
+            .child("notes")
+            .map(|n| {
+                let mut out = Vec::new();
+                for f in n.children_named("frame") {
+                    if f.attr("presentation:class") == Some("notes") {
+                        if let Some(tb) = f.child("text-box") {
+                            out.extend(tb.children_named("p").map(|p| p.text()));
+                        }
                     }
                 }
-            }
-            out.join("\n")
-        }).unwrap_or_default();
+                out.join("\n")
+            })
+            .unwrap_or_default();
         let transition = Transition { kind: style.and_then(|s| r.st.transitions.get(s)).copied().unwrap_or_default(), ..Default::default() };
         // the first title-like frame on a page with a subtitle is a centred title
         if els.iter().any(|e| e.placeholder == Some(Placeholder::Subtitle)) {
@@ -583,7 +647,15 @@ pub fn read(bytes: &[u8]) -> Result<Presentation> {
                 }
             }
         }
-        pres.slides.push(Slide { elements: els, background: bg.filter(|b| *b != pres.background), notes, transition, animations: vec![], hidden: false, layout: Layout::TitleAndContent });
+        pres.slides.push(Slide {
+            elements: els,
+            background: bg.filter(|b| *b != pres.background),
+            notes,
+            transition,
+            animations: vec![],
+            hidden: false,
+            layout: Layout::TitleAndContent,
+        });
     }
     if let Some(m) = pkg_ref.and_then(|p| p.xml("meta.xml").ok()).as_ref().and_then(|m| m.find("meta")) {
         pres.title = m.child("title").map(|t| t.text()).unwrap_or_default();
@@ -644,7 +716,9 @@ impl W<'_> {
                 let name = format!("Bitmap{}", self.n);
                 let path = format!("Pictures/{name}.{}", affice_core::package::image_ext(affice_core::package::sniff_image(data)));
                 self.images.push((path.clone(), data.clone()));
-                self.styles.push_str(&format!("<draw:fill-image draw:name=\"{name}\" xlink:href=\"{path}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>"));
+                self.styles.push_str(&format!(
+                    "<draw:fill-image draw:name=\"{name}\" xlink:href=\"{path}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>"
+                ));
                 format!(" draw:fill=\"bitmap\" draw:fill-image-name=\"{name}\" style:repeat=\"stretch\"")
             }
         }
@@ -653,7 +727,12 @@ impl W<'_> {
         match s {
             None => " draw:stroke=\"none\"".into(),
             Some(s) => {
-                let mut a = format!(" draw:stroke=\"{}\" svg:stroke-color=\"{}\" svg:stroke-width=\"{}\"", if s.dash == Dash::Solid { "solid" } else { "dash" }, s.paint.resolve(&self.pres.theme).css(), pt(s.width));
+                let mut a = format!(
+                    " draw:stroke=\"{}\" svg:stroke-color=\"{}\" svg:stroke-width=\"{}\"",
+                    if s.dash == Dash::Solid { "solid" } else { "dash" },
+                    s.paint.resolve(&self.pres.theme).css(),
+                    pt(s.width)
+                );
                 if s.tail == Arrow::Triangle {
                     a.push_str(" draw:marker-end=\"Arrow\" draw:marker-end-width=\"0.3cm\"");
                 }
@@ -702,7 +781,11 @@ impl W<'_> {
             out.push_str(&format!("<text:p text:style-name=\"{ps}\">"));
             for r in &p.runs {
                 let size = r.size.unwrap_or(if ph == Some(Placeholder::Body) { (dsize - 2.0 * p.level as f32).max(10.0) } else { dsize });
-                let mut tp = format!(" fo:font-size=\"{size}pt\" fo:color=\"{}\" style:font-name=\"{1}\" fo:font-family=\"{1}\"", r.color.map(|c| c.resolve(&self.pres.theme)).unwrap_or(dcolor).css(), escape(r.font.as_deref().unwrap_or(&dfont)));
+                let mut tp = format!(
+                    " fo:font-size=\"{size}pt\" fo:color=\"{}\" style:font-name=\"{1}\" fo:font-family=\"{1}\"",
+                    r.color.map(|c| c.resolve(&self.pres.theme)).unwrap_or(dcolor).css(),
+                    escape(r.font.as_deref().unwrap_or(&dfont))
+                );
                 if r.bold {
                     tp.push_str(" fo:font-weight=\"bold\"");
                 }
@@ -718,7 +801,10 @@ impl W<'_> {
                 let ts = self.style("text", &format!("<style:text-properties{tp}/>"));
                 let body = escape(&r.text).replace("‹#›", "<text:page-number>1</text:page-number>");
                 match &r.link {
-                    Some(l) => out.push_str(&format!("<text:span text:style-name=\"{ts}\"><text:a xlink:href=\"{}\" xlink:type=\"simple\">{body}</text:a></text:span>", escape(l))),
+                    Some(l) => out.push_str(&format!(
+                        "<text:span text:style-name=\"{ts}\"><text:a xlink:href=\"{}\" xlink:type=\"simple\">{body}</text:a></text:span>",
+                        escape(l)
+                    )),
                     None => out.push_str(&format!("<text:span text:style-name=\"{ts}\">{body}</text:span>")),
                 }
             }
@@ -738,7 +824,14 @@ impl W<'_> {
             let rcy = cx * a.sin() + cy * a.cos();
             let tx = el.x + cx - rcx;
             let ty = el.y + cy - rcy;
-            format!(" svg:width=\"{}\" svg:height=\"{}\" draw:transform=\"rotate ({}) translate ({} {})\"", pt(el.w), pt(el.h), (-el.rot).to_radians(), pt(tx), pt(ty))
+            format!(
+                " svg:width=\"{}\" svg:height=\"{}\" draw:transform=\"rotate ({}) translate ({} {})\"",
+                pt(el.w),
+                pt(el.h),
+                (-el.rot).to_radians(),
+                pt(tx),
+                pt(ty)
+            )
         } else {
             format!(" svg:x=\"{}\" svg:y=\"{}\" svg:width=\"{}\" svg:height=\"{}\"", pt(el.x), pt(el.y), pt(el.w), pt(el.h))
         }
@@ -753,11 +846,22 @@ impl W<'_> {
                     VAlign::Middle => "middle",
                     VAlign::Bottom => "bottom",
                 };
-                let pad = format!(" fo:padding-left=\"{}\" fo:padding-top=\"{}\" fo:padding-right=\"{}\" fo:padding-bottom=\"{}\"", pt(s.text.inset[0]), pt(s.text.inset[1]), pt(s.text.inset[2]), pt(s.text.inset[3]));
+                let pad = format!(
+                    " fo:padding-left=\"{}\" fo:padding-top=\"{}\" fo:padding-right=\"{}\" fo:padding-bottom=\"{}\"",
+                    pt(s.text.inset[0]),
+                    pt(s.text.inset[1]),
+                    pt(s.text.inset[2]),
+                    pt(s.text.inset[3])
+                );
                 let fill = self.fill_attrs(&s.fill);
                 let stroke = self.stroke_attrs(&s.stroke);
                 let shrink = if s.text.shrink { " draw:fit-to-size=\"false\" style:shrink-to-fit=\"true\"" } else { "" };
-                let gs = self.style("graphic", &format!("<style:graphic-properties{fill}{stroke} draw:textarea-vertical-align=\"{anchor}\" draw:auto-grow-height=\"false\"{pad}{shrink}/>"));
+                let gs = self.style(
+                    "graphic",
+                    &format!(
+                        "<style:graphic-properties{fill}{stroke} draw:textarea-vertical-align=\"{anchor}\" draw:auto-grow-height=\"false\"{pad}{shrink}/>"
+                    ),
+                );
                 let text = self.text(&s.text, el.placeholder);
                 if s.textbox && s.custom.is_empty() {
                     let class = match el.placeholder {
@@ -771,7 +875,13 @@ impl W<'_> {
                 if s.geom == Geom::Line && s.custom.is_empty() {
                     let (x1, x2) = if el.flip_h { (el.x + el.w, el.x) } else { (el.x, el.x + el.w) };
                     let (y1, y2) = if el.flip_v { (el.y + el.h, el.y) } else { (el.y, el.y + el.h) };
-                    return format!("<draw:line draw:name=\"{name}\" draw:style-name=\"{gs}\" svg:x1=\"{}\" svg:y1=\"{}\" svg:x2=\"{}\" svg:y2=\"{}\">{text}</draw:line>", pt(x1), pt(y1), pt(x2), pt(y2));
+                    return format!(
+                        "<draw:line draw:name=\"{name}\" draw:style-name=\"{gs}\" svg:x1=\"{}\" svg:y1=\"{}\" svg:x2=\"{}\" svg:y2=\"{}\">{text}</draw:line>",
+                        pt(x1),
+                        pt(y1),
+                        pt(x2),
+                        pt(y2)
+                    );
                 }
                 let paths = if s.custom.is_empty() { vec![s.geom.outline(el.w, el.h)] } else { s.custom.clone() };
                 let mut d = String::new();
@@ -787,7 +897,11 @@ impl W<'_> {
                     (true, Geom::RoundRect) => "round-rectangle",
                     _ => "non-primitive",
                 };
-                let mirror = format!("{}{}", if el.flip_h { " draw:mirror-horizontal=\"true\"" } else { "" }, if el.flip_v { " draw:mirror-vertical=\"true\"" } else { "" });
+                let mirror = format!(
+                    "{}{}",
+                    if el.flip_h { " draw:mirror-horizontal=\"true\"" } else { "" },
+                    if el.flip_v { " draw:mirror-vertical=\"true\"" } else { "" }
+                );
                 format!("<draw:custom-shape draw:name=\"{name}\" draw:style-name=\"{gs}\"{fa}>{text}<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"{ty}\" draw:enhanced-path=\"{}\"{mirror}/></draw:custom-shape>", d.trim())
             }
             Content::Picture(p) => {
@@ -795,7 +909,13 @@ impl W<'_> {
                 self.images.push((path.clone(), p.data.clone()));
                 let crop = if p.crop != [0.0; 4] {
                     let (nw, nh) = image_size(&p.data).unwrap_or((el.w as u32, el.h as u32));
-                    format!(" fo:clip=\"rect({}px, {}px, {}px, {}px)\"", (p.crop[1] * nh as f32) as i32, (p.crop[2] * nw as f32) as i32, (p.crop[3] * nh as f32) as i32, (p.crop[0] * nw as f32) as i32)
+                    format!(
+                        " fo:clip=\"rect({}px, {}px, {}px, {}px)\"",
+                        (p.crop[1] * nh as f32) as i32,
+                        (p.crop[2] * nw as f32) as i32,
+                        (p.crop[3] * nh as f32) as i32,
+                        (p.crop[0] * nw as f32) as i32
+                    )
                 } else {
                     String::new()
                 };
@@ -804,7 +924,10 @@ impl W<'_> {
                 format!("<draw:frame draw:name=\"{name}\" draw:style-name=\"{gs}\"{fa}><draw:image xlink:href=\"{path}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>")
             }
             Content::Table(t) => {
-                let mut s = format!("<draw:frame draw:name=\"{name}\"{fa}><table:table table:use-first-row-styles=\"{}\" table:use-banding-rows-styles=\"{}\">", t.header, t.banded);
+                let mut s = format!(
+                    "<draw:frame draw:name=\"{name}\"{fa}><table:table table:use-first-row-styles=\"{}\" table:use-banding-rows-styles=\"{}\">",
+                    t.header, t.banded
+                );
                 for w in &t.cols {
                     let cs = self.style("table-column", &format!("<style:table-column-properties style:column-width=\"{}\"/>", pt(*w)));
                     s.push_str(&format!("<table:table-column table:style-name=\"{cs}\"/>"));
@@ -817,9 +940,20 @@ impl W<'_> {
                             s.push_str("<table:covered-table-cell/>");
                             continue;
                         }
-                        let fill = c.fill.or(if t.header && ri == 0 { Some(Paint::theme(ThemeSlot::Accent1)) } else if t.banded && ri % 2 == 1 { Some(Paint::Theme(ThemeSlot::Accent1, 0.8)) } else if t.banded { Some(Paint::Theme(ThemeSlot::Accent1, 0.9)) } else { None });
+                        let fill = c.fill.or(if t.header && ri == 0 {
+                            Some(Paint::theme(ThemeSlot::Accent1))
+                        } else if t.banded && ri % 2 == 1 {
+                            Some(Paint::Theme(ThemeSlot::Accent1, 0.8))
+                        } else if t.banded {
+                            Some(Paint::Theme(ThemeSlot::Accent1, 0.9))
+                        } else {
+                            None
+                        });
                         let fill = fill.map(|p| format!(" draw:fill=\"solid\" draw:fill-color=\"{}\"", p.resolve(&self.pres.theme).css())).unwrap_or_default();
-                        let cs = self.style("table-cell", &format!("<style:graphic-properties{fill}/><style:table-cell-properties fo:border=\"0.5pt solid #ffffff\" fo:padding=\"4pt\"/>"));
+                        let cs = self.style(
+                            "table-cell",
+                            &format!("<style:graphic-properties{fill}/><style:table-cell-properties fo:border=\"0.5pt solid #ffffff\" fo:padding=\"4pt\"/>"),
+                        );
                         let mut body = c.text.clone();
                         for p in &mut body.paras {
                             for r in &mut p.runs {
@@ -848,7 +982,10 @@ impl W<'_> {
             Content::Chart(c) => {
                 // Charts are written as a simple drawn summary (ODF chart objects are not generated).
                 let mut tb = TextBody::default();
-                tb.paras = vec![TextPara { runs: vec![TextRun { bold: true, ..TextRun::plain(if c.title.is_empty() { "Chart" } else { &c.title }) }], ..Default::default() }];
+                tb.paras = vec![TextPara {
+                    runs: vec![TextRun { bold: true, ..TextRun::plain(if c.title.is_empty() { "Chart" } else { &c.title }) }],
+                    ..Default::default()
+                }];
                 for (name, vals) in &c.series {
                     tb.paras.push(TextPara::new(&format!("{name}: {}", vals.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", "))));
                 }
@@ -893,13 +1030,32 @@ pub fn write(pres: &Presentation) -> Result<Vec<u8>> {
             TransitionKind::Cover => " smil:type=\"slideWipe\" smil:subtype=\"fromRight\"".into(),
             TransitionKind::Zoom => " smil:type=\"zoom\" smil:subtype=\"rotateIn\"".into(),
         };
-        let dur = if s.transition.kind != TransitionKind::None { format!(" presentation:transition-speed=\"{}\"", if s.transition.duration <= 0.5 { "fast" } else if s.transition.duration >= 1.0 { "slow" } else { "medium" }) } else { String::new() };
-        let auto = s.transition.auto_advance.map(|a| format!(" presentation:transition-type=\"automatic\" presentation:duration=\"PT{a}S\"")).unwrap_or_default();
+        let dur = if s.transition.kind != TransitionKind::None {
+            format!(
+                " presentation:transition-speed=\"{}\"",
+                if s.transition.duration <= 0.5 {
+                    "fast"
+                } else if s.transition.duration >= 1.0 {
+                    "slow"
+                } else {
+                    "medium"
+                }
+            )
+        } else {
+            String::new()
+        };
+        let auto =
+            s.transition.auto_advance.map(|a| format!(" presentation:transition-type=\"automatic\" presentation:duration=\"PT{a}S\"")).unwrap_or_default();
         let hidden = if s.hidden { " presentation:visibility=\"hidden\"" } else { "" };
         let ps = w.style("drawing-page", &format!("<style:drawing-page-properties{fill}{trans}{dur}{auto}{hidden} presentation:background-visible=\"true\" presentation:background-objects-visible=\"true\"/>"));
         let els: String = s.elements.iter().map(|e| w.element(e)).collect();
-        let notes = if s.notes.is_empty() { String::new() } else { format!("<presentation:notes><draw:frame presentation:class=\"notes\" svg:x=\"2cm\" svg:y=\"14cm\" svg:width=\"17cm\" svg:height=\"10cm\"><draw:text-box>{}</draw:text-box></draw:frame></presentation:notes>", s.notes.lines().map(|l| format!("<text:p>{}</text:p>", escape(l))).collect::<String>()) };
-        pages.push_str(&format!("<draw:page draw:name=\"Slide {}\" draw:style-name=\"{ps}\" draw:master-page-name=\"Default\">{els}{notes}</draw:page>", i + 1));
+        let notes = if s.notes.is_empty() {
+            String::new()
+        } else {
+            format!("<presentation:notes><draw:frame presentation:class=\"notes\" svg:x=\"2cm\" svg:y=\"14cm\" svg:width=\"17cm\" svg:height=\"10cm\"><draw:text-box>{}</draw:text-box></draw:frame></presentation:notes>", s.notes.lines().map(|l| format!("<text:p>{}</text:p>", escape(l))).collect::<String>())
+        };
+        pages
+            .push_str(&format!("<draw:page draw:name=\"Slide {}\" draw:style-name=\"{ps}\" draw:master-page-name=\"Default\">{els}{notes}</draw:page>", i + 1));
     }
     let content = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NS}><office:automatic-styles>{}<text:list-style style:name=\"LBul\">{}</text:list-style><text:list-style style:name=\"LNum\">{}</text:list-style></office:automatic-styles><office:body><office:presentation>{pages}</office:presentation></office:body></office:document-content>",
         w.auto,
@@ -936,11 +1092,33 @@ mod tests {
         }
         let mut s = p.new_slide(Layout::TitleAndContent);
         if let Some(t) = s.elements[1].text_mut() {
-            t.paras = vec![TextPara { bullet: Some(Bullet::Char("•".into())), ..TextPara::new("One") }, TextPara { level: 1, bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Two") }];
+            t.paras = vec![
+                TextPara { bullet: Some(Bullet::Char("•".into())), ..TextPara::new("One") },
+                TextPara { level: 1, bullet: Some(Bullet::Char("•".into())), ..TextPara::new("Two") },
+            ];
         }
         s.notes = "notes here".into();
         let id = p.id();
-        s.elements.push(El { id, x: 100.0, y: 120.0, w: 200.0, h: 100.0, rot: 0.0, flip_h: false, flip_v: false, placeholder: None, name: String::new(), content: Content::Shape(Shape { geom: Geom::Ellipse, custom: vec![], fill: Fill::Solid(Paint::Rgb(Color::rgb(200, 10, 10))), stroke: None, text: TextBody::plain("x"), textbox: false }) });
+        s.elements.push(El {
+            id,
+            x: 100.0,
+            y: 120.0,
+            w: 200.0,
+            h: 100.0,
+            rot: 0.0,
+            flip_h: false,
+            flip_v: false,
+            placeholder: None,
+            name: String::new(),
+            content: Content::Shape(Shape {
+                geom: Geom::Ellipse,
+                custom: vec![],
+                fill: Fill::Solid(Paint::Rgb(Color::rgb(200, 10, 10))),
+                stroke: None,
+                text: TextBody::plain("x"),
+                textbox: false,
+            }),
+        });
         p.slides.push(s);
         let back = read(&write(&p).unwrap()).unwrap();
         assert_eq!(back.title, "Odp");

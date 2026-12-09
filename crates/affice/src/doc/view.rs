@@ -112,7 +112,12 @@ impl DocTab {
             }
             sep(ui);
             let align = self.cur_para().and_then(|p| p.align).unwrap_or(def.align);
-            for (a, label, tip) in [(Align::Left, "Left", "Align left (Ctrl+L)"), (Align::Center, "Center", "Center (Ctrl+E)"), (Align::Right, "Right", "Align right (Ctrl+R)"), (Align::Justify, "Justify", "Justify (Ctrl+J)")] {
+            for (a, label, tip) in [
+                (Align::Left, "Left", "Align left (Ctrl+L)"),
+                (Align::Center, "Center", "Center (Ctrl+E)"),
+                (Align::Right, "Right", "Align right (Ctrl+R)"),
+                (Align::Justify, "Justify", "Justify (Ctrl+J)"),
+            ] {
                 if toggle(ui, align == a, label, tip).clicked() {
                     self.format_paras(&move |p| p.align = Some(a));
                     acted = true;
@@ -244,7 +249,13 @@ impl DocTab {
         }
         ui.menu_button("Symbol", |ui| {
             egui::Grid::new("syms").show(ui, |ui| {
-                for (i, s) in ["©", "®", "™", "§", "¶", "†", "‡", "•", "…", "—", "–", "°", "±", "×", "÷", "≠", "≤", "≥", "∞", "€", "£", "¥", "¢", "→", "←", "↑", "↓", "✓", "α", "β", "π", "Σ"].iter().enumerate() {
+                for (i, s) in [
+                    "©", "®", "™", "§", "¶", "†", "‡", "•", "…", "—", "–", "°", "±", "×", "÷", "≠", "≤", "≥", "∞", "€", "£", "¥", "¢", "→", "←", "↑", "↓", "✓",
+                    "α", "β", "π", "Σ",
+                ]
+                .iter()
+                .enumerate()
+                {
                     if ui.button(*s).clicked() {
                         self.type_text(s);
                         ui.close();
@@ -414,63 +425,69 @@ impl DocTab {
 
     pub fn side_panels(&mut self, ctx: &egui::Context) {
         if self.find.open {
-            egui::TopBottomPanel::top("doc-find").frame(egui::Frame::new().fill(pal(ctx).panel).inner_margin(egui::Margin::symmetric(8, 4)).stroke(crate::theme::stroke(1.0, pal(ctx).hairline))).show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Find");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.find.query).desired_width(180.0));
-                    if self.find.focus {
-                        r.request_focus();
-                        self.find.focus = false;
-                    }
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.find_next(ui.input(|i| i.modifiers.shift));
-                        r.request_focus();
-                    }
-                    ui.label("Replace with");
-                    ui.add(egui::TextEdit::singleline(&mut self.find.replace).desired_width(150.0));
-                    ui.checkbox(&mut self.find.match_case, "Match case");
-                    if ui.button("Previous").clicked() {
-                        self.find_next(true);
-                    }
-                    if ui.button("Next").clicked() {
-                        self.find_next(false);
-                    }
-                    if ui.button("Replace").clicked() {
-                        self.replace_one();
-                    }
-                    if ui.button("Replace All").clicked() {
-                        self.replace_all();
-                    }
-                    ui.label(egui::RichText::new(&self.find.message).color(pal(ui.ctx()).muted));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if tool(ui, "Close", "Close (Esc)").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                            self.find.open = false;
-                            self.refocus(ui.ctx());
+            egui::TopBottomPanel::top("doc-find")
+                .frame(egui::Frame::new().fill(pal(ctx).panel).inner_margin(egui::Margin::symmetric(8, 4)).stroke(crate::theme::stroke(1.0, pal(ctx).hairline)))
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Find");
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.find.query).desired_width(180.0));
+                        if self.find.focus {
+                            r.request_focus();
+                            self.find.focus = false;
                         }
-                    });
-                });
-            });
-        }
-        if self.show_outline {
-            egui::SidePanel::left("doc-outline").resizable(true).default_width(200.0).frame(egui::Frame::new().fill(pal(ctx).panel).inner_margin(8).stroke(crate::theme::stroke(1.0, pal(ctx).hairline))).show(ctx, |ui| {
-                widgets::heading(ui, "Outline");
-                ui.add_space(4.0);
-                let items = self.doc.outline();
-                if items.is_empty() {
-                    ui.label(egui::RichText::new("Headings appear here.").color(pal(ui.ctx()).muted));
-                }
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (b, level, text) in items {
-                        ui.horizontal(|ui| {
-                            ui.add_space(level.saturating_sub(1) as f32 * 12.0);
-                            if ui.add(egui::Label::new(text).sense(Sense::click()).truncate()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                                self.go_to_block(b);
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                            self.find_next(ui.input(|i| i.modifiers.shift));
+                            r.request_focus();
+                        }
+                        ui.label("Replace with");
+                        ui.add(egui::TextEdit::singleline(&mut self.find.replace).desired_width(150.0));
+                        ui.checkbox(&mut self.find.match_case, "Match case");
+                        if ui.button("Previous").clicked() {
+                            self.find_next(true);
+                        }
+                        if ui.button("Next").clicked() {
+                            self.find_next(false);
+                        }
+                        if ui.button("Replace").clicked() {
+                            self.replace_one();
+                        }
+                        if ui.button("Replace All").clicked() {
+                            self.replace_all();
+                        }
+                        ui.label(egui::RichText::new(&self.find.message).color(pal(ui.ctx()).muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if tool(ui, "Close", "Close (Esc)").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                                self.find.open = false;
                                 self.refocus(ui.ctx());
                             }
                         });
-                    }
+                    });
                 });
-            });
+        }
+        if self.show_outline {
+            egui::SidePanel::left("doc-outline")
+                .resizable(true)
+                .default_width(200.0)
+                .frame(egui::Frame::new().fill(pal(ctx).panel).inner_margin(8).stroke(crate::theme::stroke(1.0, pal(ctx).hairline)))
+                .show(ctx, |ui| {
+                    widgets::heading(ui, "Outline");
+                    ui.add_space(4.0);
+                    let items = self.doc.outline();
+                    if items.is_empty() {
+                        ui.label(egui::RichText::new("Headings appear here.").color(pal(ui.ctx()).muted));
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for (b, level, text) in items {
+                            ui.horizontal(|ui| {
+                                ui.add_space(level.saturating_sub(1) as f32 * 12.0);
+                                if ui.add(egui::Label::new(text).sense(Sense::click()).truncate()).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                                    self.go_to_block(b);
+                                    self.refocus(ui.ctx());
+                                }
+                            });
+                        }
+                    });
+                });
         }
     }
 
@@ -689,7 +706,11 @@ impl DocTab {
                 painter.rect_filled(r, 0.0, page_fill);
                 painter.rect_stroke(r, 0.0, crate::theme::stroke(1.0, Color32::from_gray(200)), egui::StrokeKind::Outside);
                 if !self.doc.settings.watermark.is_empty() {
-                    let g = painter.layout_no_wrap(self.doc.settings.watermark.clone(), egui::FontId::new(72.0 * l.k, crate::theme::family("Carlito", true, false).0), Color32::from_black_alpha(22));
+                    let g = painter.layout_no_wrap(
+                        self.doc.settings.watermark.clone(),
+                        egui::FontId::new(72.0 * l.k, crate::theme::family("Carlito", true, false).0),
+                        Color32::from_black_alpha(22),
+                    );
                     let angle = -0.6f32;
                     let c = r.center();
                     let half = g.size() / 2.0;
@@ -831,7 +852,8 @@ impl DocTab {
         if resp.double_clicked() {
             if let Some((b, _)) = over_image {
                 if let Some(Block::Image(img)) = self.doc.blocks.get(b) {
-                    self.dialog = Dialog::ImageSize { block: b, w: img.width, h: img.height, keep: true, ratio: img.width / img.height.max(1.0), alt: img.alt.clone() };
+                    self.dialog =
+                        Dialog::ImageSize { block: b, w: img.width, h: img.height, keep: true, ratio: img.width / img.height.max(1.0), alt: img.alt.clone() };
                 }
                 return;
             }

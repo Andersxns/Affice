@@ -44,12 +44,14 @@ pub fn register(r: &mut Registry) {
         })
         .into()
     });
-    r.scalar("N", 1, 1, |a| Ok(match &a[0] {
-        Value::Num(x) => Value::Num(*x),
-        Value::Bool(b) => Value::Num(if *b { 1.0 } else { 0.0 }),
-        Value::Err(e) => Value::Err(*e),
-        _ => Value::Num(0.0),
-    }));
+    r.scalar("N", 1, 1, |a| {
+        Ok(match &a[0] {
+            Value::Num(x) => Value::Num(*x),
+            Value::Bool(b) => Value::Num(if *b { 1.0 } else { 0.0 }),
+            Value::Err(e) => Value::Err(*e),
+            _ => Value::Num(0.0),
+        })
+    });
     r.raw("SHEET", 0, 1, |ev, a| match a.first() {
         None => Value::Num(ev.cur.get().0 as f64 + 1.0).into(),
         Some(e) => match ev.reference(e) {
