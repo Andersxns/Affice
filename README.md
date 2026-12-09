@@ -29,7 +29,7 @@ Windows SmartScreen warns about programs that aren't code-signed, such as the bu
 
 ## What's inside
 
-Affice opens on a plain start screen: new blank files, templates (a letter, report, meeting notes, résumé, budget, invoice, project schedule, project update and lecture), and your recent files. Everything you open gets a tab. Each editor has a menu bar (File, Edit, View, Insert, Format, Tools, Help), a one-row toolbar, and a status bar.
+Affice opens on a Home screen: new blank files, templates (a letter, report, meeting notes, résumé, budget, invoice, project schedule, project update and lecture), and your recent files. Everything you open gets a tab in the coloured title band, which also holds Save, Undo and Redo. Each editor has a ribbon: tabs such as Home, Insert, Design, Layout and View, each split into labelled groups of buttons, plus tabs that appear when you need them (Table Layout in Documents, Shape Format in Slides). **File** opens a full-window view for file information, saving, exporting, recent files and options. The status bar at the bottom has a zoom slider.
 
 ### Documents
 
@@ -99,6 +99,8 @@ The `.afdoc`, `.afsheet` and `.afslides` formats are Affice's own files: compres
 | <kbd>F2</kbd>, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Edit the cell, fill the selection (Sheets) |
 | <kbd>F5</kbd>, <kbd>Shift</kbd>+<kbd>F5</kbd> | Slide show from the start or the current slide |
 | <kbd>F11</kbd> | Full screen |
+| <kbd>Ctrl</kbd>+<kbd>F1</kbd> | Show or hide the ribbon (double-clicking a ribbon tab does the same) |
+| <kbd>Esc</kbd> | Leave the File view |
 
 ## Build from source
 

@@ -1,10 +1,10 @@
 //! Document view: the paged canvas, keyboard and mouse input, toolbar, menus and dialogs.
 
 use super::layout::{self, page_top, DocLayout, PRef, GAP, PX_PER_PT};
-use super::{DocTab, EditKind, Pos, TableOp};
+use super::{DocTab, EditKind, Pos};
 use crate::images::ImageCache;
-use crate::theme::{c32, pal, FONT_CHOICES};
-use crate::widgets::{self, sep, style_toggle, toggle, tool, tool_enabled};
+use crate::theme::{c32, pal};
+use crate::widgets::{self, sep, tool};
 use affice_docs::model::*;
 use eframe::egui::{self, pos2, vec2, Color32, CursorIcon, Event, Key, Modifiers, Rect, Sense, Ui};
 
@@ -17,7 +17,12 @@ pub enum Dialog {
     WordCount,
 }
 
-const SIZES: [f32; 16] = [8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 48.0, 72.0];
+pub(super) const SYMBOLS: [&str; 32] = [
+    "©", "®", "™", "§", "¶", "†", "‡", "•", "…", "—", "–", "°", "±", "×", "÷", "≠", "≤", "≥", "∞", "€", "£", "¥", "¢", "→", "←", "↑", "↓", "✓", "α", "β", "π",
+    "Σ",
+];
+
+pub(super) const SIZES: [f32; 16] = [8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 48.0, 72.0];
 
 impl DocTab {
     fn k(&self) -> f32 {
@@ -40,129 +45,11 @@ impl DocTab {
         &self.cache.as_ref().unwrap().2
     }
 
-    // ---------------------------------------------------------------- toolbar
-
-    pub fn toolbar(&mut self, ui: &mut Ui) {
-        let mut acted = false;
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            if tool_enabled(ui, self.can_undo(), "Undo", "Undo (Ctrl+Z)").clicked() {
-                self.undo();
-                acted = true;
-            }
-            if tool_enabled(ui, self.can_redo(), "Redo", "Redo (Ctrl+Y)").clicked() {
-                self.redo();
-                acted = true;
-            }
-            sep(ui);
-            let cur_style = self.cur_para().map(|p| p.style).unwrap_or_default();
-            egui::ComboBox::from_id_salt("doc-style").width(96.0).selected_text(cur_style.label()).show_ui(ui, |ui| {
-                for s in ParaStyle::ALL.iter() {
-                    if ui.selectable_label(*s == cur_style, s.label()).clicked() {
-                        self.set_style(*s);
-                        acted = true;
-                    }
-                }
-            });
-            let fmt = self.caret_fmt();
-            let def = self.doc.settings.style_set.def(cur_style);
-            let font = fmt.font.clone().unwrap_or(def.font.clone());
-            egui::ComboBox::from_id_salt("doc-font").width(92.0).selected_text(&font).show_ui(ui, |ui| {
-                for f in FONT_CHOICES {
-                    if ui.selectable_label(font == *f, *f).clicked() {
-                        let f = f.to_string();
-                        self.format_chars(&move |c| c.font = Some(f.clone()));
-                        acted = true;
-                    }
-                }
-            });
-            let size = fmt.size.unwrap_or(def.size);
-            egui::ComboBox::from_id_salt("doc-size").width(44.0).selected_text(format!("{size}")).show_ui(ui, |ui| {
-                for s in SIZES {
-                    if ui.selectable_label((size - s).abs() < 0.01, format!("{s}")).clicked() {
-                        self.format_chars(&move |c| c.size = Some(s));
-                        acted = true;
-                    }
-                }
-            });
-            sep(ui);
-            if style_toggle(ui, fmt.bold || def.bold, 'B', "Bold (Ctrl+B)").clicked() {
-                self.toggle(|f| f.bold, |f, v| f.bold = v);
-                acted = true;
-            }
-            if style_toggle(ui, fmt.italic || def.italic, 'I', "Italic (Ctrl+I)").clicked() {
-                self.toggle(|f| f.italic, |f, v| f.italic = v);
-                acted = true;
-            }
-            if style_toggle(ui, fmt.underline, 'U', "Underline (Ctrl+U)").clicked() {
-                self.toggle(|f| f.underline, |f, v| f.underline = v);
-                acted = true;
-            }
-            if style_toggle(ui, fmt.strike, 'S', "Strikethrough").clicked() {
-                self.toggle(|f| f.strike, |f, v| f.strike = v);
-                acted = true;
-            }
-            if let Some(c) = widgets::color_pick(ui, "doc-color", "Color", fmt.color, true, "Text colour") {
-                self.format_chars(&move |f| f.color = c);
-                acted = true;
-            }
-            if let Some(c) = widgets::color_pick(ui, "doc-hl", "Highlight", fmt.highlight, true, "Highlight colour") {
-                self.format_chars(&move |f| f.highlight = c);
-                acted = true;
-            }
-            sep(ui);
-            let align = self.cur_para().and_then(|p| p.align).unwrap_or(def.align);
-            for (a, label, tip) in [
-                (Align::Left, "Left", "Align left (Ctrl+L)"),
-                (Align::Center, "Center", "Center (Ctrl+E)"),
-                (Align::Right, "Right", "Align right (Ctrl+R)"),
-                (Align::Justify, "Justify", "Justify (Ctrl+J)"),
-            ] {
-                if toggle(ui, align == a, label, tip).clicked() {
-                    self.format_paras(&move |p| p.align = Some(a));
-                    acted = true;
-                }
-            }
-            sep(ui);
-            let list = self.cur_para().and_then(|p| p.list.map(|l| l.kind));
-            if toggle(ui, list == Some(ListKind::Bullet), "Bullets", "Bulleted list").clicked() {
-                self.toggle_list(ListKind::Bullet);
-                acted = true;
-            }
-            if toggle(ui, list == Some(ListKind::Number), "Numbers", "Numbered list").clicked() {
-                self.toggle_list(ListKind::Number);
-                acted = true;
-            }
-            if tool(ui, "Outdent", "Decrease indent (Shift+Tab)").clicked() {
-                self.indent(-1);
-                acted = true;
-            }
-            if tool(ui, "Indent", "Increase indent (Tab)").clicked() {
-                self.indent(1);
-                acted = true;
-            }
-            sep(ui);
-            if tool(ui, "Table", "Insert table").clicked() {
-                self.dialog = Dialog::Table { rows: 3, cols: 3, header: true };
-            }
-            if tool(ui, "Image", "Insert image").clicked() {
-                self.pick_image();
-                acted = true;
-            }
-            if tool(ui, "Link", "Insert link (Ctrl+K)").clicked() {
-                self.open_link_dialog();
-            }
-        });
-        if acted {
-            self.refocus(ui.ctx());
-        }
-    }
-
     pub fn refocus(&self, ctx: &egui::Context) {
         ctx.memory_mut(|m| m.request_focus(egui::Id::new("doc-canvas")));
     }
 
-    fn pick_image(&mut self) {
+    pub(super) fn pick_image(&mut self) {
         if let Some(path) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "gif", "bmp", "webp"]).pick_file() {
             if let Ok(data) = std::fs::read(path) {
                 self.insert_image(data);
@@ -170,229 +57,14 @@ impl DocTab {
         }
     }
 
-    fn open_link_dialog(&mut self) {
+    pub(super) fn open_link_dialog(&mut self) {
         let text = self.selected_text();
         let (a, _) = self.sel();
         let url = self.refs.get(a.p).and_then(|r| layout::para(&self.doc, *r)).and_then(|p| p.fmt_at(a.ch + 1).link).unwrap_or_default();
         self.dialog = Dialog::Link { text, url };
     }
 
-    // ---------------------------------------------------------------- menus
-
-    pub fn menu_edit(&mut self, ui: &mut Ui) {
-        if ui.add_enabled(self.can_undo(), egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() {
-            self.undo();
-        }
-        if ui.add_enabled(self.can_redo(), egui::Button::new("Redo").shortcut_text("Ctrl+Y")).clicked() {
-            self.redo();
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() {
-            if let Some(t) = self.cut() {
-                ui.ctx().copy_text(t);
-            }
-        }
-        if ui.add(egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() {
-            if let Some(t) = self.copy() {
-                ui.ctx().copy_text(t);
-            }
-        }
-        if ui.add(egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
-            self.refocus(ui.ctx());
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-        }
-        if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
-            self.select_all();
-            self.refocus(ui.ctx());
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Find and Replace…").shortcut_text("Ctrl+F")).clicked() {
-            self.find.open = true;
-            self.find.focus = true;
-        }
-    }
-
-    pub fn menu_view(&mut self, ui: &mut Ui) {
-        if ui.checkbox(&mut self.show_outline, "Outline").clicked() {
-            ui.close();
-        }
-        ui.separator();
-        for z in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0] {
-            if ui.radio(((self.zoom - z) as f32).abs() < 0.01, format!("{:.0}%", z * 100.0)).clicked() {
-                self.zoom = z;
-                ui.close();
-            }
-        }
-    }
-
-    pub fn menu_insert(&mut self, ui: &mut Ui) {
-        if ui.button("Table…").clicked() {
-            self.dialog = Dialog::Table { rows: 3, cols: 3, header: true };
-        }
-        if ui.button("Image…").clicked() {
-            ui.close();
-            self.pick_image();
-        }
-        if ui.add(egui::Button::new("Link…").shortcut_text("Ctrl+K")).clicked() {
-            self.open_link_dialog();
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Page Break").shortcut_text("Ctrl+Enter")).clicked() {
-            self.insert_block(Block::PageBreak);
-        }
-        if ui.button("Horizontal Line").clicked() {
-            self.insert_block(Block::Rule);
-        }
-        ui.separator();
-        if ui.button("Date").clicked() {
-            self.type_text(&crate::settings::today());
-        }
-        ui.menu_button("Symbol", |ui| {
-            egui::Grid::new("syms").show(ui, |ui| {
-                for (i, s) in [
-                    "©", "®", "™", "§", "¶", "†", "‡", "•", "…", "—", "–", "°", "±", "×", "÷", "≠", "≤", "≥", "∞", "€", "£", "¥", "¢", "→", "←", "↑", "↓", "✓",
-                    "α", "β", "π", "Σ",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    if ui.button(*s).clicked() {
-                        self.type_text(s);
-                        ui.close();
-                    }
-                    if i % 8 == 7 {
-                        ui.end_row();
-                    }
-                }
-            });
-        });
-        ui.separator();
-        if ui.button("Checklist").clicked() {
-            self.toggle_checklist();
-        }
-    }
-
-    pub fn menu_format(&mut self, ui: &mut Ui) {
-        ui.menu_button("Paragraph Style", |ui| {
-            for s in ParaStyle::ALL.iter() {
-                if ui.button(s.label()).clicked() {
-                    self.set_style(*s);
-                    ui.close();
-                }
-            }
-        });
-        ui.menu_button("Text", |ui| {
-            if ui.add(egui::Button::new("Bold").shortcut_text("Ctrl+B")).clicked() {
-                self.toggle(|f| f.bold, |f, v| f.bold = v);
-            }
-            if ui.add(egui::Button::new("Italic").shortcut_text("Ctrl+I")).clicked() {
-                self.toggle(|f| f.italic, |f, v| f.italic = v);
-            }
-            if ui.add(egui::Button::new("Underline").shortcut_text("Ctrl+U")).clicked() {
-                self.toggle(|f| f.underline, |f, v| f.underline = v);
-            }
-            if ui.button("Strikethrough").clicked() {
-                self.toggle(|f| f.strike, |f, v| f.strike = v);
-            }
-            if ui.button("Code").clicked() {
-                self.toggle(|f| f.code, |f, v| f.code = v);
-            }
-            if ui.button("Superscript").clicked() {
-                let on = self.caret_fmt().script <= 0;
-                self.format_chars(&move |f| f.script = if on { 1 } else { 0 });
-            }
-            if ui.button("Subscript").clicked() {
-                let on = self.caret_fmt().script >= 0;
-                self.format_chars(&move |f| f.script = if on { -1 } else { 0 });
-            }
-            ui.separator();
-            if ui.button("UPPERCASE").clicked() {
-                self.change_case(true);
-            }
-            if ui.button("lowercase").clicked() {
-                self.change_case(false);
-            }
-        });
-        ui.menu_button("Line Spacing", |ui| {
-            for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] {
-                if ui.button(l).clicked() {
-                    self.format_paras(&move |p| p.line_height = Some(v));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if ui.button("Add space before").clicked() {
-                self.format_paras(&|p| p.space_before = Some(12.0));
-            }
-            if ui.button("Remove space before").clicked() {
-                self.format_paras(&|p| p.space_before = Some(0.0));
-            }
-            if ui.button("Add space after").clicked() {
-                self.format_paras(&|p| p.space_after = Some(12.0));
-            }
-            if ui.button("Remove space after").clicked() {
-                self.format_paras(&|p| p.space_after = Some(0.0));
-            }
-        });
-        ui.menu_button("Lists", |ui| {
-            if ui.button("Bulleted").clicked() {
-                self.toggle_list(ListKind::Bullet);
-            }
-            if ui.button("Numbered").clicked() {
-                self.toggle_list(ListKind::Number);
-            }
-            if ui.button("Checklist").clicked() {
-                self.toggle_checklist();
-            }
-        });
-        ui.menu_button("Document Styles", |ui| {
-            for s in [StyleSet::Standard, StyleSet::Classic, StyleSet::Modern, StyleSet::Academic] {
-                if ui.radio(self.doc.settings.style_set == s, s.label()).clicked() {
-                    self.snapshot(EditKind::Other);
-                    self.doc.settings.style_set = s;
-                    self.changed();
-                    ui.close();
-                }
-            }
-        });
-        if ui.button("Clear Formatting").clicked() {
-            self.clear_format();
-        }
-        ui.separator();
-        if ui.button("Page Setup…").clicked() {
-            self.dialog = Dialog::PageSetup(Box::new(self.doc.settings.clone()));
-        }
-        ui.separator();
-        let in_table = self.cur_cell().is_some();
-        ui.add_enabled_ui(in_table, |ui| {
-            ui.menu_button("Table", |ui| {
-                for (op, l) in [
-                    (TableOp::RowAbove, "Insert Row Above"),
-                    (TableOp::RowBelow, "Insert Row Below"),
-                    (TableOp::ColLeft, "Insert Column Left"),
-                    (TableOp::ColRight, "Insert Column Right"),
-                    (TableOp::DeleteRow, "Delete Row"),
-                    (TableOp::DeleteCol, "Delete Column"),
-                    (TableOp::ToggleHeader, "Header Row"),
-                    (TableOp::ToggleBorders, "Borders"),
-                    (TableOp::DeleteTable, "Delete Table"),
-                ] {
-                    if ui.button(l).clicked() {
-                        self.table_op(op);
-                        ui.close();
-                    }
-                }
-            });
-        });
-    }
-
-    pub fn menu_tools(&mut self, ui: &mut Ui) {
-        if ui.button("Word Count").clicked() {
-            self.dialog = Dialog::WordCount;
-        }
-    }
-
-    fn change_case(&mut self, upper: bool) {
+    pub(super) fn change_case(&mut self, upper: bool) {
         if !self.has_sel() {
             return;
         }

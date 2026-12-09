@@ -1,6 +1,8 @@
-//! Fonts and the visual style: neutral greys, 1px hairlines, small radii and one muted accent.
+//! Fonts and the visual style: Office-like light greys, hairlines and one accent colour per app
+//! (blue for Documents, green for Sheets, red-orange for Slides).
 
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Visuals};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 /// Colours used by the hand-painted parts of the interface (grid, pages, canvas, start screen).
@@ -20,48 +22,94 @@ pub struct Palette {
     pub header: Color32,
     pub header_active: Color32,
     pub grid: Color32,
+    /// Fill of pressed and checked ribbon buttons.
+    pub pressed: Color32,
 }
 
 pub const LIGHT: Palette = Palette {
-    window: Color32::from_rgb(0xf3, 0xf3, 0xf2),
-    panel: Color32::from_rgb(0xfa, 0xfa, 0xf9),
+    window: Color32::from_rgb(0xf3, 0xf3, 0xf3),
+    panel: Color32::from_rgb(0xff, 0xff, 0xff),
     field: Color32::WHITE,
-    hairline: Color32::from_rgb(0xd6, 0xd6, 0xd3),
-    strong_line: Color32::from_rgb(0xb4, 0xb4, 0xb0),
-    text: Color32::from_rgb(0x1f, 0x1f, 0x1e),
-    muted: Color32::from_rgb(0x6b, 0x6b, 0x68),
-    accent: Color32::from_rgb(0x2f, 0x5d, 0x8a),
-    accent_soft: Color32::from_rgb(0xdc, 0xe6, 0xf0),
-    hover: Color32::from_rgb(0xe8, 0xe8, 0xe6),
-    desk: Color32::from_rgb(0xe4, 0xe4, 0xe1),
-    header: Color32::from_rgb(0xf1, 0xf1, 0xef),
-    header_active: Color32::from_rgb(0xdd, 0xe3, 0xea),
-    grid: Color32::from_rgb(0xe2, 0xe2, 0xdf),
+    hairline: Color32::from_rgb(0xd4, 0xd4, 0xd4),
+    strong_line: Color32::from_rgb(0xab, 0xab, 0xab),
+    text: Color32::from_rgb(0x26, 0x26, 0x26),
+    muted: Color32::from_rgb(0x60, 0x60, 0x60),
+    accent: Color32::from_rgb(0x2b, 0x57, 0x9a),
+    accent_soft: Color32::from_rgb(0xd5, 0xe1, 0xf2),
+    hover: Color32::from_rgb(0xe1, 0xe1, 0xe1),
+    desk: Color32::from_rgb(0xe6, 0xe6, 0xe6),
+    header: Color32::from_rgb(0xf3, 0xf3, 0xf3),
+    header_active: Color32::from_rgb(0xd2, 0xd2, 0xd2),
+    grid: Color32::from_rgb(0xe1, 0xe1, 0xe1),
+    pressed: Color32::from_rgb(0xc8, 0xc8, 0xc8),
 };
 
 pub const DARK: Palette = Palette {
-    window: Color32::from_rgb(0x23, 0x23, 0x23),
-    panel: Color32::from_rgb(0x2a, 0x2a, 0x2a),
-    field: Color32::from_rgb(0x1c, 0x1c, 0x1c),
-    hairline: Color32::from_rgb(0x3c, 0x3c, 0x3c),
-    strong_line: Color32::from_rgb(0x55, 0x55, 0x55),
-    text: Color32::from_rgb(0xe2, 0xe2, 0xe0),
-    muted: Color32::from_rgb(0x9a, 0x9a, 0x96),
-    accent: Color32::from_rgb(0x7f, 0xa6, 0xcc),
+    window: Color32::from_rgb(0x26, 0x26, 0x26),
+    panel: Color32::from_rgb(0x30, 0x30, 0x30),
+    field: Color32::from_rgb(0x1e, 0x1e, 0x1e),
+    hairline: Color32::from_rgb(0x44, 0x44, 0x44),
+    strong_line: Color32::from_rgb(0x60, 0x60, 0x60),
+    text: Color32::from_rgb(0xe6, 0xe6, 0xe6),
+    muted: Color32::from_rgb(0xa6, 0xa6, 0xa6),
+    accent: Color32::from_rgb(0x7f, 0xa6, 0xdc),
     accent_soft: Color32::from_rgb(0x2f, 0x3d, 0x4b),
-    hover: Color32::from_rgb(0x34, 0x34, 0x34),
-    desk: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+    hover: Color32::from_rgb(0x3e, 0x3e, 0x3e),
+    desk: Color32::from_rgb(0x1e, 0x1e, 0x1e),
     header: Color32::from_rgb(0x2c, 0x2c, 0x2c),
-    header_active: Color32::from_rgb(0x36, 0x40, 0x4a),
-    grid: Color32::from_rgb(0x38, 0x38, 0x38),
+    header_active: Color32::from_rgb(0x44, 0x44, 0x44),
+    grid: Color32::from_rgb(0x3a, 0x3a, 0x3a),
+    pressed: Color32::from_rgb(0x50, 0x50, 0x50),
 };
 
-pub fn pal(ctx: &egui::Context) -> Palette {
-    if ctx.style().visuals.dark_mode {
-        DARK
-    } else {
-        LIGHT
+/// The accent of the app in the active tab; 0 means the default.
+static ACCENT: AtomicU32 = AtomicU32::new(0);
+
+/// Accent colours of the three apps and of the start screen, as shown on the title band.
+pub const DOC_ACCENT: Color32 = Color32::from_rgb(0x2b, 0x57, 0x9a);
+pub const SHEET_ACCENT: Color32 = Color32::from_rgb(0x21, 0x73, 0x46);
+pub const SLIDE_ACCENT: Color32 = Color32::from_rgb(0xb7, 0x47, 0x2a);
+pub const HOME_ACCENT: Color32 = Color32::from_rgb(0x3b, 0x4a, 0x5e);
+
+/// The colour of the title band: the app accent, unchanged in dark mode.
+pub fn band() -> Color32 {
+    match ACCENT.load(Ordering::Relaxed) {
+        0 => DOC_ACCENT,
+        v => {
+            let [r, g, b, _] = v.to_be_bytes();
+            Color32::from_rgb(r, g, b)
+        }
     }
+}
+
+pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+fn palette(dark: bool) -> Palette {
+    let mut p = if dark { DARK } else { LIGHT };
+    let a = band();
+    if dark {
+        p.accent = mix(a, Color32::WHITE, 0.45);
+        p.accent_soft = mix(p.panel, a, 0.35);
+    } else {
+        p.accent = a;
+        p.accent_soft = mix(Color32::WHITE, a, 0.18);
+    }
+    p
+}
+
+/// Switches the accent to that of another app; restyles only when it changed.
+pub fn set_accent(ctx: &egui::Context, c: Color32, dark: bool) {
+    let v = u32::from_be_bytes([c.r(), c.g(), c.b(), 1]);
+    if ACCENT.swap(v, Ordering::Relaxed) != v {
+        apply_style(ctx, dark);
+    }
+}
+
+pub fn pal(ctx: &egui::Context) -> Palette {
+    palette(ctx.style().visuals.dark_mode)
 }
 
 macro_rules! font {
@@ -165,9 +213,9 @@ pub fn ui_bold(size: f32) -> FontId {
 }
 
 pub fn apply_style(ctx: &egui::Context, dark: bool) {
-    let p = if dark { DARK } else { LIGHT };
+    let p = palette(dark);
     let mut v = if dark { Visuals::dark() } else { Visuals::light() };
-    let r = CornerRadius::same(2);
+    let r = CornerRadius::same(1);
     v.window_fill = p.panel;
     v.panel_fill = p.window;
     v.faint_bg_color = p.panel;
@@ -210,8 +258,8 @@ pub fn apply_style(ctx: &egui::Context, dark: bool) {
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
 
-    w.active.bg_fill = p.accent_soft;
-    w.active.weak_bg_fill = p.accent_soft;
+    w.active.bg_fill = p.pressed;
+    w.active.weak_bg_fill = p.pressed;
     w.active.bg_stroke = stroke(1.0, p.strong_line);
     w.active.fg_stroke = stroke(1.0, p.text);
     w.active.corner_radius = r;

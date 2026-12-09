@@ -1,14 +1,16 @@
 //! The application window: menu bar, tab strip, toolbar, status bar and file handling.
 
+use crate::backstage::{self, FileInfo, Page};
 use crate::doc::DocTab;
+use crate::icons::{self, Icon};
 use crate::images::ImageCache;
+use crate::ribbon;
 use crate::settings::Settings;
 use crate::sheet::SheetTab;
 use crate::slides::SlidesTab;
 use crate::templates::{self, Kind};
-use crate::theme::{self, pal};
-use crate::widgets;
-use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers, RichText, Sense, Stroke, Ui};
+use crate::theme::{self, pal, Palette};
+use eframe::egui::{self, vec2, Align2, Color32, Key, KeyboardShortcut, Modifiers, Rect, RichText, Sense, Ui, Vec2};
 use std::path::{Path, PathBuf};
 
 pub enum Tab {
@@ -43,6 +45,38 @@ impl Tab {
             Tab::Slides(t) => t.path.as_ref(),
         }
     }
+    fn can_undo(&self) -> bool {
+        match self {
+            Tab::Start => false,
+            Tab::Doc(t) => t.can_undo(),
+            Tab::Sheet(t) => t.can_undo(),
+            Tab::Slides(t) => !t.undo.is_empty(),
+        }
+    }
+    fn can_redo(&self) -> bool {
+        match self {
+            Tab::Start => false,
+            Tab::Doc(t) => t.can_redo(),
+            Tab::Sheet(t) => t.can_redo(),
+            Tab::Slides(t) => !t.redo.is_empty(),
+        }
+    }
+    fn undo(&mut self) {
+        match self {
+            Tab::Start => {}
+            Tab::Doc(t) => t.undo(),
+            Tab::Sheet(t) => t.undo(),
+            Tab::Slides(t) => t.undo(),
+        }
+    }
+    fn redo(&mut self) {
+        match self {
+            Tab::Start => {}
+            Tab::Doc(t) => t.redo(),
+            Tab::Sheet(t) => t.redo(),
+            Tab::Slides(t) => t.redo(),
+        }
+    }
     fn kind(&self) -> Option<Kind> {
         match self {
             Tab::Start => None,
@@ -55,7 +89,6 @@ impl Tab {
 
 enum AppDialog {
     None,
-    Settings,
     About,
     Shortcuts,
     ConfirmClose { tab: usize, quit: bool },
@@ -72,11 +105,41 @@ pub struct AfficeApp {
     allow_close: bool,
     notice: Option<(String, f64)>,
     pending_close: Vec<usize>,
+    ribbon_tab: String,
+    ribbon_collapsed: bool,
+    /// The File view over the active document, and its page.
+    backstage: Option<Page>,
+    home_page: Page,
+    /// Frame on which to give the editor back the keyboard after a ribbon click.
+    refocus_at: Option<u64>,
 }
 
 const DOC_EXT: &[&str] = &["docx", "odt", "rtf", "html", "md", "txt", "afdoc"];
 const SHEET_EXT: &[&str] = &["xlsx", "ods", "csv", "tsv", "afsheet"];
 const SLIDE_EXT: &[&str] = &["pptx", "odp", "afslides"];
+
+fn export_items(kind: Kind) -> &'static [(&'static str, &'static str)] {
+    match kind {
+        Kind::Document => &[
+            ("docx", "Word document (.docx)"),
+            ("odt", "OpenDocument text (.odt)"),
+            ("rtf", "Rich text (.rtf)"),
+            ("html", "Web page (.html)"),
+            ("md", "Markdown (.md)"),
+            ("txt", "Plain text (.txt)"),
+        ],
+        Kind::Spreadsheet => &[
+            ("xlsx", "Excel workbook (.xlsx)"),
+            ("ods", "OpenDocument spreadsheet (.ods)"),
+            ("csv", "CSV, current sheet (.csv)"),
+            ("tsv", "Tab-separated, current sheet (.tsv)"),
+            ("html", "Web page, current sheet (.html)"),
+            ("md", "Markdown table (.md)"),
+            ("json", "JSON, current sheet (.json)"),
+        ],
+        Kind::Presentation => &[("pptx", "PowerPoint presentation (.pptx)"), ("odp", "OpenDocument presentation (.odp)"), ("txt", "Outline as text (.txt)")],
+    }
+}
 
 impl AfficeApp {
     pub fn new(cc: &eframe::CreationContext<'_>, files: Vec<PathBuf>) -> AfficeApp {
@@ -94,6 +157,11 @@ impl AfficeApp {
             allow_close: false,
             notice: None,
             pending_close: vec![],
+            ribbon_tab: "Home".into(),
+            ribbon_collapsed: false,
+            backstage: None,
+            home_page: Page::Home,
+            refocus_at: None,
         };
         for f in files {
             app.open_path(&f);
@@ -321,229 +389,382 @@ impl AfficeApp {
         self.active = self.active.min(self.tabs.len() - 1);
     }
 
-    // ------------------------------------------------------------ menu bar
+    // ------------------------------------------------------------ title band
 
-    fn menu_bar(&mut self, ui: &mut Ui) {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| self.file_menu(ui));
-            let active = self.active;
-            ui.menu_button("Edit", |ui| match &mut self.tabs[active] {
-                Tab::Doc(t) => t.menu_edit(ui),
-                Tab::Sheet(t) => t.menu_edit(ui),
-                Tab::Slides(t) => t.menu_edit(ui),
-                Tab::Start => {
-                    ui.add_enabled(false, egui::Button::new("Undo"));
-                    ui.add_enabled(false, egui::Button::new("Redo"));
-                }
-            });
-            ui.menu_button("View", |ui| {
-                match &mut self.tabs[active] {
-                    Tab::Doc(t) => t.menu_view(ui),
-                    Tab::Sheet(t) => t.menu_view(ui),
-                    Tab::Slides(t) => t.menu_view(ui),
-                    Tab::Start => {}
-                }
-                if !matches!(self.tabs[active], Tab::Start) {
-                    ui.separator();
-                }
-                if ui.checkbox(&mut self.settings.show_status_bar, "Status Bar").changed() {
-                    self.settings.save();
-                }
-                if ui.checkbox(&mut self.settings.dark, "Dark Theme").changed() {
-                    theme::apply_style(ui.ctx(), self.settings.dark);
-                    self.settings.save();
-                }
-                if ui.add(egui::Button::new("Full Screen").shortcut_text("F11")).clicked() {
-                    let fs = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fs));
-                }
-            });
-            ui.add_enabled_ui(!matches!(self.tabs[active], Tab::Start), |ui| {
-                ui.menu_button("Insert", |ui| match &mut self.tabs[active] {
-                    Tab::Doc(t) => t.menu_insert(ui),
-                    Tab::Sheet(t) => t.menu_insert(ui),
-                    Tab::Slides(t) => t.menu_insert(ui),
-                    Tab::Start => {}
-                });
-                ui.menu_button("Format", |ui| match &mut self.tabs[active] {
-                    Tab::Doc(t) => t.menu_format(ui),
-                    Tab::Sheet(t) => t.menu_format(ui),
-                    Tab::Slides(t) => t.menu_format(ui),
-                    Tab::Start => {}
-                });
-            });
-            ui.menu_button("Tools", |ui| {
-                match &mut self.tabs[active] {
-                    Tab::Doc(t) => t.menu_tools(ui),
-                    Tab::Sheet(t) => t.menu_tools(ui),
-                    Tab::Slides(t) => t.menu_tools(ui),
-                    Tab::Start => {}
-                }
-                if !matches!(self.tabs[active], Tab::Start) {
-                    ui.separator();
-                }
-                if ui.button("Settings…").clicked() {
-                    self.dialog = AppDialog::Settings;
-                }
-            });
-            ui.menu_button("Help", |ui| {
-                if ui.button("Keyboard Shortcuts").clicked() {
-                    self.dialog = AppDialog::Shortcuts;
-                }
-                if ui.button("About Affice").clicked() {
-                    self.dialog = AppDialog::About;
-                }
-            });
-        });
+    fn band_palette(p: Palette) -> Palette {
+        let mut wp = p;
+        wp.text = Color32::WHITE;
+        wp.accent = Color32::WHITE;
+        wp.panel = theme::band();
+        wp
     }
 
-    fn file_menu(&mut self, ui: &mut Ui) {
-        ui.menu_button("New", |ui| {
-            if ui.add(egui::Button::new("Document").shortcut_text("Ctrl+N")).clicked() {
-                self.new_doc(Kind::Document, None);
-            }
-            if ui.button("Spreadsheet").clicked() {
-                self.new_doc(Kind::Spreadsheet, None);
-            }
-            if ui.button("Presentation").clicked() {
-                self.new_doc(Kind::Presentation, None);
-            }
-        });
-        if ui.add(egui::Button::new("Open…").shortcut_text("Ctrl+O")).clicked() {
-            ui.close();
-            self.open_dialog();
-        }
-        let recent: Vec<PathBuf> = self.settings.recent.iter().take(10).map(|r| r.path.clone()).collect();
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
-            ui.menu_button("Open Recent", |ui| {
-                for p in recent {
-                    let name = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                    if ui.button(name).on_hover_text(p.display().to_string()).clicked() {
-                        self.open_path(&p);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if ui.button("Clear List").clicked() {
-                    self.settings.recent.clear();
-                    self.settings.save();
-                }
-            });
-        });
-        ui.separator();
-        let idx = self.active;
-        let editable = !matches!(self.tabs[idx], Tab::Start);
-        if ui.add_enabled(editable, egui::Button::new("Save").shortcut_text("Ctrl+S")).clicked() {
-            ui.close();
-            self.save(idx, false);
-        }
-        if ui.add_enabled(editable, egui::Button::new("Save As…").shortcut_text("Ctrl+Shift+S")).clicked() {
-            ui.close();
-            self.save(idx, true);
-        }
-        ui.add_enabled_ui(editable, |ui| {
-            ui.menu_button("Export", |ui| {
-                let items: &[(&str, &str)] = match self.tabs[idx] {
-                    Tab::Doc(_) => &[
-                        ("docx", "Word document (.docx)"),
-                        ("odt", "OpenDocument text (.odt)"),
-                        ("rtf", "Rich text (.rtf)"),
-                        ("html", "Web page (.html)"),
-                        ("md", "Markdown (.md)"),
-                        ("txt", "Plain text (.txt)"),
-                    ],
-                    Tab::Sheet(_) => &[
-                        ("xlsx", "Excel workbook (.xlsx)"),
-                        ("ods", "OpenDocument spreadsheet (.ods)"),
-                        ("csv", "CSV, current sheet (.csv)"),
-                        ("tsv", "Tab-separated, current sheet (.tsv)"),
-                        ("html", "Web page, current sheet (.html)"),
-                        ("md", "Markdown table (.md)"),
-                        ("json", "JSON, current sheet (.json)"),
-                    ],
-                    Tab::Slides(_) => &[("pptx", "PowerPoint (.pptx)"), ("odp", "OpenDocument presentation (.odp)"), ("txt", "Outline as text (.txt)")],
-                    Tab::Start => &[],
-                };
-                for (ext, label) in items {
-                    if ui.button(*label).clicked() {
-                        ui.close();
-                        self.export(idx, ext, label);
-                    }
-                }
-            });
-        });
-        ui.separator();
-        if ui.add_enabled(editable, egui::Button::new("Close Tab").shortcut_text("Ctrl+W")).clicked() {
-            self.request_close(idx);
-        }
-        if ui.add(egui::Button::new("Quit").shortcut_text("Ctrl+Q")).clicked() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    }
-
-    // ------------------------------------------------------------ tab strip
-
-    fn tab_strip(&mut self, ui: &mut Ui) {
+    /// The coloured strip at the top: quick-access buttons and the open files.
+    fn band(&mut self, ui: &mut Ui) {
         let p = pal(ui.ctx());
+        let band = theme::band();
+        let full = ui.max_rect();
+        ui.painter().rect_filled(full, 0.0, band);
+        let wp = Self::band_palette(p);
+        let hover = theme::mix(band, Color32::WHITE, 0.14);
         let mut close = None;
         let mut activate = None;
-        egui::ScrollArea::horizontal().id_salt("tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for (i, t) in self.tabs.iter().enumerate() {
-                    let active = i == self.active;
-                    let title = format!("{}{}", t.title(), if t.dirty() { " •" } else { "" });
-                    let font = egui::FontId::proportional(12.5);
-                    let galley = ui.painter().layout_no_wrap(title, font, if active { p.text } else { p.muted });
-                    let close_w = if i == 0 { 0.0 } else { 18.0 };
-                    let w = (galley.size().x + 24.0 + close_w).clamp(70.0, 240.0);
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 28.0), Sense::click());
-                    let painter = ui.painter();
-                    if active {
-                        painter.rect_filled(rect, 0.0, p.panel);
-                        painter.hline(rect.x_range(), rect.top() + 0.5, crate::theme::stroke(2.0, p.accent));
-                        painter.vline(rect.left(), rect.y_range(), crate::theme::stroke(1.0, p.hairline));
-                        painter.vline(rect.right(), rect.y_range(), crate::theme::stroke(1.0, p.hairline));
-                    } else if resp.hovered() {
-                        painter.rect_filled(rect, 0.0, p.hover);
-                    }
-                    let text_pos = egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
-                    painter.with_clip_rect(rect.shrink2(egui::vec2(4.0, 0.0))).galley(text_pos, galley, p.text);
-                    if i > 0 {
-                        let cr = egui::Rect::from_center_size(egui::pos2(rect.right() - 13.0, rect.center().y), egui::vec2(16.0, 16.0));
-                        let cresp = ui.interact(cr, ui.id().with(("close", i)), Sense::click());
-                        if cresp.hovered() {
-                            ui.painter().rect_filled(cr, 2.0, p.hover.gamma_multiply(1.2));
-                        }
-                        if active || resp.hovered() || cresp.hovered() {
-                            let c = cr.center();
-                            let s = 3.5;
-                            let st = crate::theme::stroke(1.2, p.muted);
-                            ui.painter().line_segment([c - egui::vec2(s, s), c + egui::vec2(s, s)], st);
-                            ui.painter().line_segment([c + egui::vec2(-s, s), c + egui::vec2(s, -s)], st);
-                        }
-                        if cresp.clicked() {
-                            close = Some(i);
-                        }
-                    }
-                    if resp.middle_clicked() && i > 0 {
-                        close = Some(i);
-                    } else if resp.clicked() {
-                        activate = Some(i);
-                    }
-                    let path = t.path().map(|p| p.display().to_string());
-                    if let Some(path) = path {
-                        resp.on_hover_text(path);
-                    }
+        let mut quick = None;
+        let idx = self.active;
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(6.0);
+            let editable = !matches!(self.tabs[idx], Tab::Start);
+            for (k, icon, tip, en) in [
+                (0, Icon::Save, "Save (Ctrl+S)", editable),
+                (1, Icon::Undo, "Undo (Ctrl+Z)", self.tabs[idx].can_undo()),
+                (2, Icon::Redo, "Redo (Ctrl+Y)", self.tabs[idx].can_redo()),
+            ] {
+                let (r, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
+                if en && resp.hovered() {
+                    ui.painter().rect_filled(r, 0.0, hover);
                 }
+                icons::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(16.0)), icon, &wp, en);
+                if en && resp.on_hover_text(tip).clicked() {
+                    quick = Some(k);
+                }
+            }
+            let (r, _) = ui.allocate_exact_size(vec2(13.0, 28.0), Sense::hover());
+            ui.painter().vline(r.center().x, r.y_range().shrink(7.0), theme::stroke(1.0, Color32::from_white_alpha(90)));
+            egui::ScrollArea::horizontal().id_salt("tabs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (i, t) in self.tabs.iter().enumerate() {
+                        let active = i == self.active;
+                        let title = if i == 0 { "Home".to_string() } else { format!("{}{}", t.title(), if t.dirty() { " •" } else { "" }) };
+                        let font = egui::FontId::proportional(12.5);
+                        let galley = ui.painter().layout_no_wrap(title, font, Color32::WHITE);
+                        let icon_w = 20.0;
+                        let close_w = if i == 0 { 0.0 } else { 20.0 };
+                        let w = (galley.size().x + 20.0 + icon_w + close_w).clamp(60.0, 230.0);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
+                        let painter = ui.painter();
+                        if active {
+                            painter.rect_filled(rect, 2.0, theme::mix(band, Color32::WHITE, 0.26));
+                        } else if resp.hovered() {
+                            painter.rect_filled(rect, 2.0, hover);
+                        }
+                        let kind_icon = match t {
+                            Tab::Start => Icon::Home,
+                            Tab::Doc(_) => Icon::Page,
+                            Tab::Sheet(_) => Icon::Sheet,
+                            Tab::Slides(_) => Icon::Present,
+                        };
+                        icons::paint(
+                            painter,
+                            Rect::from_min_size(egui::pos2(rect.left() + 8.0, rect.center().y - 7.0), Vec2::splat(14.0)),
+                            kind_icon,
+                            &wp,
+                            true,
+                        );
+                        let text_pos = egui::pos2(rect.left() + 8.0 + icon_w, rect.center().y - galley.size().y / 2.0);
+                        painter.with_clip_rect(rect.shrink2(vec2(4.0, 0.0)).with_max_x(rect.right() - close_w)).galley(text_pos, galley, Color32::WHITE);
+                        if i > 0 {
+                            let cr = Rect::from_center_size(egui::pos2(rect.right() - 13.0, rect.center().y), vec2(18.0, 18.0));
+                            let cresp = ui.interact(cr, ui.id().with(("close", i)), Sense::click());
+                            if cresp.hovered() {
+                                ui.painter().rect_filled(cr, 2.0, theme::mix(band, Color32::BLACK, 0.2));
+                            }
+                            if active || resp.hovered() || cresp.hovered() {
+                                let c = cr.center();
+                                let s = 3.5;
+                                let st = theme::stroke(1.2, Color32::WHITE);
+                                ui.painter().line_segment([c - vec2(s, s), c + vec2(s, s)], st);
+                                ui.painter().line_segment([c + vec2(-s, s), c + vec2(s, -s)], st);
+                            }
+                            if cresp.on_hover_text("Close").clicked() {
+                                close = Some(i);
+                            }
+                        }
+                        if resp.middle_clicked() && i > 0 {
+                            close = Some(i);
+                        } else if resp.clicked() {
+                            activate = Some(i);
+                        }
+                        if let Some(path) = t.path().map(|p| p.display().to_string()) {
+                            resp.on_hover_text(path);
+                        }
+                    }
+                    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r, 2.0, hover);
+                    }
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "+", egui::FontId::proportional(18.0), Color32::WHITE);
+                    if resp.on_hover_text("New").clicked() {
+                        activate = Some(0);
+                        self.home_page = Page::New;
+                    }
+                });
             });
         });
+        match quick {
+            Some(0) => {
+                self.save(idx, false);
+            }
+            Some(1) => self.tabs[idx].undo(),
+            Some(2) => self.tabs[idx].redo(),
+            _ => {}
+        }
         if let Some(i) = activate {
+            if i != self.active {
+                self.backstage = None;
+            }
             self.active = i;
         }
         if let Some(i) = close {
             self.request_close(i);
         }
+    }
+
+    // ------------------------------------------------------------ ribbon
+
+    fn ribbon_names(&self) -> Vec<(&'static str, bool)> {
+        let mut v = match &self.tabs[self.active] {
+            Tab::Doc(t) => t.ribbon_tabs(),
+            Tab::Sheet(t) => t.ribbon_tabs(),
+            Tab::Slides(t) => t.ribbon_tabs(),
+            Tab::Start => vec![],
+        };
+        v.push(("Help", false));
+        v
+    }
+
+    /// File, Home, Insert… drawn on the coloured band.
+    fn ribbon_tab_row(&mut self, ui: &mut Ui) {
+        let p = pal(ui.ctx());
+        let band = theme::band();
+        let full = ui.max_rect();
+        ui.painter().rect_filled(full, 0.0, band);
+        let names = self.ribbon_names();
+        if !names.iter().any(|(n, _)| *n == self.ribbon_tab) {
+            self.ribbon_tab = "Home".into();
+        }
+        let hover = theme::mix(band, Color32::WHITE, 0.14);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 1.0;
+            ui.add_space(4.0);
+            let tab = |ui: &mut Ui, label: &str, active: bool, contextual: bool| -> egui::Response {
+                let font = egui::FontId::proportional(13.0);
+                let color = if active { p.accent } else { Color32::WHITE };
+                let galley = ui.painter().layout_no_wrap(label.to_string(), font, color);
+                let (r, resp) = ui.allocate_exact_size(vec2(galley.size().x + 22.0, full.height()), Sense::click());
+                let r2 = r.with_min_y(r.top() + 2.0);
+                if active {
+                    ui.painter().rect_filled(r2, egui::CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, p.window);
+                } else if contextual {
+                    ui.painter().rect_filled(r2, 0.0, theme::mix(band, Color32::WHITE, if resp.hovered() { 0.3 } else { 0.2 }));
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r2, 0.0, hover);
+                }
+                ui.painter().galley(r2.center() - galley.size() / 2.0, galley, color);
+                resp
+            };
+            if tab(ui, "File", false, false).on_hover_text("Open, save, export and options").clicked() {
+                self.backstage = Some(Page::Info);
+            }
+            for (name, contextual) in &names {
+                let active = *name == self.ribbon_tab && !self.ribbon_collapsed;
+                let resp = tab(ui, name, active, *contextual);
+                if resp.double_clicked() {
+                    self.ribbon_collapsed = !self.ribbon_collapsed;
+                } else if resp.clicked() {
+                    self.ribbon_tab = name.to_string();
+                    self.ribbon_collapsed = false;
+                }
+            }
+        });
+    }
+
+    fn ribbon_body(&mut self, ui: &mut Ui) {
+        let p = pal(ui.ctx());
+        let full = ui.max_rect();
+        let name = self.ribbon_tab.clone();
+        egui::ScrollArea::horizontal().id_salt("ribbon").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded).show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                ui.add_space(2.0);
+                if name == "Help" {
+                    self.help_ribbon(ui);
+                } else {
+                    let active = self.active;
+                    match &mut self.tabs[active] {
+                        Tab::Doc(t) => t.ribbon(ui, &name),
+                        Tab::Sheet(t) => t.ribbon(ui, &name),
+                        Tab::Slides(t) => t.ribbon(ui, &name),
+                        Tab::Start => {}
+                    }
+                    if name == "View" {
+                        self.window_group(ui);
+                    }
+                }
+            });
+        });
+        // collapse button in the bottom-right corner
+        let r = Rect::from_min_size(egui::pos2(full.right() - 22.0, full.bottom() - 20.0), vec2(18.0, 16.0));
+        let resp = ui.interact(r, ui.id().with("collapse"), Sense::click()).on_hover_text("Collapse the ribbon (Ctrl+F1)");
+        if resp.hovered() {
+            ui.painter().rect_filled(r, 1.0, p.hover);
+        }
+        let c = r.center();
+        ui.painter().line_segment([c + vec2(-4.0, 2.0), c + vec2(0.0, -2.0)], theme::stroke(1.2, p.text));
+        ui.painter().line_segment([c + vec2(0.0, -2.0), c + vec2(4.0, 2.0)], theme::stroke(1.2, p.text));
+        if resp.clicked() {
+            self.ribbon_collapsed = true;
+        }
+    }
+
+    fn window_group(&mut self, ui: &mut Ui) {
+        ribbon::group(ui, "Display", |ui| {
+            let ctx = ui.ctx().clone();
+            if ribbon::big_toggle(ui, self.settings.dark, Icon::Moon, "Dark Mode", "Switch between the colorful and the dark theme").clicked() {
+                self.settings.dark = !self.settings.dark;
+                theme::apply_style(&ctx, self.settings.dark);
+                self.settings.save();
+            }
+            let fs = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            if ribbon::big_toggle(ui, fs, Icon::FullScreen, "Full Screen", "Full screen (F11)").clicked() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fs));
+            }
+            if ribbon::big_toggle(ui, self.settings.show_status_bar, Icon::StatusBar, "Status Bar", "Show or hide the status bar").clicked() {
+                self.settings.show_status_bar = !self.settings.show_status_bar;
+                self.settings.save();
+            }
+        });
+    }
+
+    fn help_ribbon(&mut self, ui: &mut Ui) {
+        ribbon::group(ui, "Help", |ui| {
+            if ribbon::big(ui, Icon::Keyboard, "Keyboard Shortcuts", "List the keyboard shortcuts").clicked() {
+                self.dialog = AppDialog::Shortcuts;
+            }
+            if ribbon::big(ui, Icon::Info, "About", "Version, file formats and licences").clicked() {
+                self.dialog = AppDialog::About;
+            }
+        });
+        ribbon::group(ui, "Options", |ui| {
+            if ribbon::big(ui, Icon::Gear, "Options", "Your name, theme and interface size").clicked() {
+                self.backstage = Some(Page::Options);
+            }
+        });
+    }
+
+    fn file_info(&self) -> Option<FileInfo> {
+        let t = &self.tabs[self.active];
+        let kind = t.kind()?;
+        let stats = match t {
+            Tab::Doc(d) => {
+                let (w, c) = d.doc.word_count();
+                vec![("Words".into(), w.to_string()), ("Characters".into(), c.to_string()), ("Author".into(), d.doc.settings.author.clone())]
+            }
+            Tab::Sheet(s) => vec![("Sheets".into(), s.wb.sheets.len().to_string())],
+            Tab::Slides(s) => vec![("Slides".into(), s.pres.slides.len().to_string()), ("Author".into(), s.pres.author.clone())],
+            Tab::Start => vec![],
+        };
+        Some(FileInfo { title: t.title(), path: t.path().cloned(), kind, dirty: t.dirty(), stats, exports: export_items(kind) })
+    }
+
+    fn backstage_action(&mut self, ctx: &egui::Context, a: backstage::Action) {
+        use backstage::Action as A;
+        let n = self.tabs.len();
+        match a {
+            A::Back => self.backstage = None,
+            A::New(k, tpl) => self.new_doc(k, tpl),
+            A::Browse => self.open_dialog(),
+            A::OpenPath(p) => {
+                if p.exists() {
+                    self.open_path(&p);
+                } else {
+                    self.settings.recent.retain(|r| r.path != p);
+                    self.settings.save();
+                    self.notify(ctx, "That file no longer exists");
+                }
+            }
+            A::Forget(p) => {
+                self.settings.recent.retain(|r| r.path != p);
+                self.settings.save();
+            }
+            A::Save => {
+                if self.save(self.active, false) {
+                    self.backstage = None;
+                }
+            }
+            A::SaveAs => {
+                if self.save(self.active, true) {
+                    self.backstage = None;
+                }
+            }
+            A::Export(ext, label) => {
+                self.export(self.active, ext, label);
+            }
+            A::Close => {
+                self.backstage = None;
+                self.request_close(self.active);
+            }
+            A::Restyle => theme::apply_style(ctx, self.settings.dark),
+            A::Shortcuts => self.dialog = AppDialog::Shortcuts,
+        }
+        if self.tabs.len() > n {
+            self.backstage = None;
+        }
+    }
+
+    fn status_bar(&mut self, ui: &mut Ui) {
+        let p = pal(ui.ctx());
+        let active = self.active;
+        let notice = self.notice.clone().filter(|(_, t)| ui.ctx().input(|i| i.time) - t < 4.0);
+        ui.horizontal_centered(|ui| {
+            ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+            ui.visuals_mut().override_text_color = Some(p.muted);
+            match &self.tabs[active] {
+                Tab::Doc(t) => t.status(ui),
+                Tab::Sheet(t) => t.status(ui),
+                Tab::Slides(t) => t.status(ui),
+                Tab::Start => {
+                    ui.label("Ready");
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.visuals_mut().override_text_color = Some(p.text);
+                match &mut self.tabs[active] {
+                    Tab::Doc(t) => {
+                        if let Some(z) = ribbon::zoom_slider(ui, t.zoom, &format!("{:.0}%", t.zoom * 100.0)) {
+                            t.zoom = z.clamp(0.3, 3.0);
+                        }
+                    }
+                    Tab::Sheet(t) => {
+                        if let Some(z) = ribbon::zoom_slider(ui, t.zoom, &format!("{:.0}%", t.zoom * 100.0)) {
+                            t.zoom = z.clamp(0.5, 3.0);
+                        }
+                    }
+                    Tab::Slides(t) => {
+                        let fit = t.zoom.is_none();
+                        let (r, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::click());
+                        if resp.hovered() || fit {
+                            ui.painter().rect_filled(r, 1.0, if fit { p.pressed } else { p.hover });
+                        }
+                        icons::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(14.0)), Icon::Fit, &p, true);
+                        if resp.on_hover_text("Fit slide to window").clicked() {
+                            t.zoom = None;
+                        }
+                        let z = t.zoom.unwrap_or(t.fit_zoom);
+                        if let Some(z) = ribbon::zoom_slider(ui, z, &format!("{:.0}%", z * 100.0)) {
+                            t.zoom = Some(z.clamp(0.1, 4.0));
+                        }
+                    }
+                    Tab::Start => {}
+                }
+                if let Some((n, _)) = notice {
+                    ui.add_space(12.0);
+                    ui.label(RichText::new(n).color(p.muted));
+                }
+            });
+        });
     }
 
     // ------------------------------------------------------------ shortcuts
@@ -567,6 +788,12 @@ impl AfficeApp {
         }
         if sc(Modifiers::COMMAND, Key::Q) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if self.backstage.is_some() && sc(Modifiers::NONE, Key::Escape) {
+            self.backstage = None;
+        }
+        if sc(Modifiers::COMMAND, Key::F1) {
+            self.ribbon_collapsed = !self.ribbon_collapsed;
         }
         if sc(Modifiers::NONE, Key::F11) {
             let fs = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
@@ -635,45 +862,6 @@ impl AfficeApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.button("Close").clicked()).inner
                 })
                 .then(|| close = true);
-            }
-            AppDialog::Settings => {
-                let s = &mut self.settings;
-                let mut changed = false;
-                let mut restyle = false;
-                crate::doc::view::modal(ctx, "Settings", &mut close, |ui| {
-                    egui::Grid::new("settings").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-                        widgets::row(ui, "Author name", |ui| {
-                            changed |= ui.add(egui::TextEdit::singleline(&mut s.author).desired_width(200.0)).changed();
-                        });
-                        widgets::row(ui, "Theme", |ui| {
-                            if ui.radio_value(&mut s.dark, false, "Light").changed() || ui.radio_value(&mut s.dark, true, "Dark").changed() {
-                                restyle = true;
-                            }
-                        });
-                        widgets::row(ui, "Interface size", |ui| {
-                            for (v, l) in [(0.9, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Larger")] {
-                                if ui.radio((s.ui_scale - v as f32).abs() < 0.01, l).clicked() {
-                                    s.ui_scale = v;
-                                    ui.ctx().set_zoom_factor(v);
-                                    changed = true;
-                                }
-                            }
-                        });
-                        widgets::row(ui, "", |ui| {
-                            changed |= ui.checkbox(&mut s.show_status_bar, "Show status bar").changed();
-                        });
-                    });
-                    ui.add_space(8.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.button("Close").clicked()).inner
-                })
-                .then(|| close = true);
-                if restyle {
-                    theme::apply_style(ctx, s.dark);
-                    changed = true;
-                }
-                if changed {
-                    s.save();
-                }
             }
             AppDialog::ConfirmClose { tab, quit } => {
                 let (tab, quit) = (*tab, *quit);
@@ -812,7 +1000,6 @@ impl eframe::App for AfficeApp {
             self.shortcuts(ctx);
         }
         self.active = self.active.min(self.tabs.len() - 1);
-        let p = pal(ctx);
 
         if in_show {
             if let Tab::Slides(t) = &mut self.tabs[self.active] {
@@ -821,98 +1008,112 @@ impl eframe::App for AfficeApp {
             return;
         }
 
-        egui::TopBottomPanel::top("menu").frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(6, 2))).show(ctx, |ui| {
-            self.menu_bar(ui);
-        });
-        egui::TopBottomPanel::top("tabs").exact_height(28.0).frame(egui::Frame::new().fill(p.window).stroke(Stroke::NONE)).show(ctx, |ui| {
-            self.tab_strip(ui);
-            let r = ui.max_rect();
-            ui.painter().hline(r.x_range(), r.bottom() - 0.5, crate::theme::stroke(1.0, p.hairline));
-        });
         let active = self.active;
-        if !matches!(self.tabs[active], Tab::Start) {
-            egui::TopBottomPanel::top("toolbar").exact_height(32.0).frame(egui::Frame::new().fill(p.panel).inner_margin(egui::Margin::symmetric(6, 3))).show(
-                ctx,
-                |ui| {
-                    // toolbar buttons and menus stay flat until hovered
-                    ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
+        if let Some(f) = self.refocus_at {
+            if ctx.cumulative_frame_nr() >= f {
+                self.refocus_at = None;
+                if !ctx.wants_keyboard_input() {
                     match &mut self.tabs[active] {
-                        Tab::Doc(t) => t.toolbar(ui),
-                        Tab::Sheet(t) => t.toolbar(ui),
-                        Tab::Slides(t) => t.toolbar(ui),
-                        Tab::Start => {}
+                        Tab::Doc(t) => t.focus_next = true,
+                        Tab::Sheet(t) => t.focus_next = true,
+                        _ => {}
                     }
-                    let r = ui.max_rect().expand2(egui::vec2(6.0, 3.0));
-                    ui.painter().hline(r.x_range(), r.bottom() - 0.5, crate::theme::stroke(1.0, p.hairline));
-                },
-            );
+                }
+            } else {
+                ctx.request_repaint();
+            }
         }
-        if self.settings.show_status_bar {
-            let notice = self.notice.clone().filter(|(_, t)| ctx.input(|i| i.time) - t < 4.0);
-            egui::TopBottomPanel::bottom("status")
-                .exact_height(24.0)
-                .frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(10, 2)))
-                .show(ctx, |ui| {
-                    let r = ui.max_rect().expand2(egui::vec2(10.0, 2.0));
-                    ui.painter().hline(r.x_range(), r.top() + 0.5, crate::theme::stroke(1.0, p.hairline));
-                    ui.horizontal_centered(|ui| {
-                        ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
-                        ui.visuals_mut().override_text_color = Some(p.muted);
-                        match &self.tabs[active] {
-                            Tab::Doc(t) => t.status(ui),
-                            Tab::Sheet(t) => t.status(ui),
-                            Tab::Slides(t) => t.status(ui),
-                            Tab::Start => {
-                                ui.label("Ready");
-                            }
+        let accent = match &self.tabs[active] {
+            Tab::Start => theme::HOME_ACCENT,
+            Tab::Doc(_) => theme::DOC_ACCENT,
+            Tab::Sheet(_) => theme::SHEET_ACCENT,
+            Tab::Slides(_) => theme::SLIDE_ACCENT,
+        };
+        theme::set_accent(ctx, accent, self.settings.dark);
+        let p = pal(ctx);
+        let on_start = matches!(self.tabs[active], Tab::Start);
+        if on_start {
+            self.backstage = None;
+        }
+        egui::TopBottomPanel::top("band").exact_height(32.0).frame(egui::Frame::new()).show_separator_line(false).show(ctx, |ui| {
+            self.band(ui);
+        });
+        let in_backstage = on_start || self.backstage.is_some();
+        if !in_backstage {
+            egui::TopBottomPanel::top("ribbon-tabs").exact_height(28.0).frame(egui::Frame::new()).show_separator_line(false).show(ctx, |ui| {
+                self.ribbon_tab_row(ui);
+            });
+            if !self.ribbon_collapsed {
+                egui::TopBottomPanel::top("ribbon")
+                    .exact_height(ribbon::BODY)
+                    .frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin { left: 4, right: 4, top: 3, bottom: 0 }))
+                    .show_separator_line(false)
+                    .show(ctx, |ui| {
+                        self.ribbon_body(ui);
+                        // a click on a ribbon button takes the keyboard away from the page; give it
+                        // back on the next frame unless a field in the ribbon took it
+                        let over = ui.ctx().pointer_interact_pos().map(|pos| ui.max_rect().contains(pos)).unwrap_or(false);
+                        if over && ui.input(|i| i.pointer.any_click()) {
+                            self.refocus_at = Some(ui.ctx().cumulative_frame_nr() + 1);
+                            ui.ctx().request_repaint();
                         }
-                        if let Some((n, _)) = notice {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(n);
-                            });
-                        }
+                        let r = ui.max_rect().expand2(vec2(4.0, 0.0));
+                        ui.painter().hline(r.x_range(), r.bottom() - 0.5, theme::stroke(1.0, p.hairline));
                     });
-                });
-        }
-        match &mut self.tabs[active] {
-            Tab::Doc(t) => t.side_panels(ctx),
-            Tab::Sheet(t) => t.side_panels(ctx),
-            Tab::Slides(t) => t.side_panels(ctx, &mut self.images),
-            Tab::Start => {}
-        }
-        let mut start_action = None;
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(if matches!(self.tabs[active], Tab::Start) { p.panel } else { p.desk })).show(ctx, |ui| {
+            } else {
+                egui::TopBottomPanel::top("ribbon-line")
+                    .exact_height(1.0)
+                    .frame(egui::Frame::new().fill(p.hairline))
+                    .show_separator_line(false)
+                    .show(ctx, |_| {});
+            }
+            if self.settings.show_status_bar {
+                egui::TopBottomPanel::bottom("status")
+                    .exact_height(24.0)
+                    .frame(egui::Frame::new().fill(p.window).inner_margin(egui::Margin::symmetric(10, 2)))
+                    .show_separator_line(false)
+                    .show(ctx, |ui| {
+                        let r = ui.max_rect().expand2(vec2(10.0, 2.0));
+                        ui.painter().hline(r.x_range(), r.top() + 0.5, theme::stroke(1.0, p.hairline));
+                        self.status_bar(ui);
+                    });
+            }
             match &mut self.tabs[active] {
-                Tab::Start => start_action = crate::start::show(ui, &self.settings),
-                Tab::Doc(t) => t.canvas(ui, &mut self.images),
-                Tab::Sheet(t) => t.central(ui),
-                Tab::Slides(t) => t.central(ui, &mut self.images),
+                Tab::Doc(t) => t.side_panels(ctx),
+                Tab::Sheet(t) => t.side_panels(ctx),
+                Tab::Slides(t) => t.side_panels(ctx, &mut self.images),
+                Tab::Start => {}
+            }
+        }
+        let mut bs_action = None;
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(if in_backstage { p.panel } else { p.desk })).show(ctx, |ui| {
+            if on_start {
+                bs_action = backstage::show(ui, &mut self.home_page, &mut self.settings, None);
+            } else if let Some(mut page) = self.backstage {
+                let info = self.file_info();
+                bs_action = backstage::show(ui, &mut page, &mut self.settings, info.as_ref());
+                if self.backstage.is_some() {
+                    self.backstage = Some(page);
+                }
+            } else {
+                match &mut self.tabs[active] {
+                    Tab::Start => {}
+                    Tab::Doc(t) => t.canvas(ui, &mut self.images),
+                    Tab::Sheet(t) => t.central(ui),
+                    Tab::Slides(t) => t.central(ui, &mut self.images),
+                }
             }
         });
-        match &mut self.tabs[active] {
-            Tab::Doc(t) => t.dialogs(ctx),
-            Tab::Sheet(t) => t.dialogs(ctx),
-            Tab::Slides(t) => t.dialogs(ctx),
-            Tab::Start => {}
-        }
-        if let Some(a) = start_action {
-            match a {
-                crate::start::Action::New(k, tpl) => self.new_doc(k, tpl),
-                crate::start::Action::Open => self.open_dialog(),
-                crate::start::Action::OpenPath(p) => {
-                    if p.exists() {
-                        self.open_path(&p);
-                    } else {
-                        self.settings.recent.retain(|r| r.path != p);
-                        self.settings.save();
-                        self.notify(ctx, "That file no longer exists");
-                    }
-                }
-                crate::start::Action::Forget(p) => {
-                    self.settings.recent.retain(|r| r.path != p);
-                    self.settings.save();
-                }
+        if !in_backstage {
+            match &mut self.tabs[active] {
+                Tab::Doc(t) => t.dialogs(ctx),
+                Tab::Sheet(t) => t.dialogs(ctx),
+                Tab::Slides(t) => t.dialogs(ctx),
+                Tab::Start => {}
             }
+        }
+        if let Some(a) = bs_action {
+            self.backstage_action(ctx, a);
         }
         self.app_dialogs(ctx);
         let title = match &self.tabs[self.active] {

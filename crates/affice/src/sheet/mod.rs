@@ -1,5 +1,6 @@
 //! The spreadsheet editor: selection, cell editing and workbook operations. Drawing lives in `view`.
 
+mod ribbon;
 pub mod view;
 
 use affice_sheets::engine::refshift::Axis;
@@ -100,6 +101,8 @@ pub struct SheetTab {
     pub dirty: bool,
     pub cur: CellAddr,
     pub anchor: CellAddr,
+    /// Row and column where a run of Tab presses began, so Enter can return to that column.
+    pub tab_start: Option<(u32, u32)>,
     pub edit: Option<Edit>,
     undo: Vec<Workbook>,
     redo: Vec<Workbook>,
@@ -129,6 +132,7 @@ impl SheetTab {
             dirty: false,
             cur: CellAddr::new(0, 0),
             anchor: CellAddr::new(0, 0),
+            tab_start: None,
             edit: None,
             undo: vec![],
             redo: vec![],
@@ -245,6 +249,23 @@ impl SheetTab {
 
     pub fn cancel_edit(&mut self) {
         self.edit = None;
+    }
+
+    /// Enter or Tab after a cell: Tab moves across, and Enter goes down to the column the row's Tab run started in.
+    pub fn step(&mut self, enter: bool, shift: bool) {
+        if enter {
+            let start = self.tab_start.take().filter(|&(r, _)| r == self.cur.row && !shift);
+            self.move_cur(if shift { -1 } else { 1 }, 0, false);
+            if let Some((_, c)) = start {
+                self.cur.col = c;
+                self.anchor = self.cur;
+            }
+        } else {
+            if self.tab_start.map(|(r, _)| r) != Some(self.cur.row) {
+                self.tab_start = Some((self.cur.row, self.cur.col));
+            }
+            self.move_cur(0, if shift { -1 } else { 1 }, false);
+        }
     }
 
     pub fn move_cur(&mut self, dr: i64, dc: i64, extend: bool) {

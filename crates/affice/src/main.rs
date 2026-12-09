@@ -3,13 +3,15 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod backstage;
 mod charts;
 mod doc;
+mod icons;
 mod images;
+mod ribbon;
 mod settings;
 mod sheet;
 mod slides;
-mod start;
 mod templates;
 mod theme;
 mod widgets;

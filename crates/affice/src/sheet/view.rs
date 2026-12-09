@@ -3,8 +3,8 @@
 use super::{AxisSizes, Dialog, EditFrom, SheetTab, MAX_COLS, MAX_ROWS};
 use crate::charts;
 use crate::doc::view::{dialog_buttons, modal};
-use crate::theme::{c32, family, pal, stroke, FONT_CHOICES};
-use crate::widgets::{self, sep, style_toggle, toggle, tool, tool_enabled};
+use crate::theme::{c32, family, pal, stroke};
+use crate::widgets::{self, sep, tool};
 use affice_sheets::engine::refshift::Axis;
 use affice_sheets::model::{Border, BorderStyle, ChartKind, CondFormat, CondRule, HAlign, Style, VAlign};
 use affice_sheets::ops::PasteMode;
@@ -27,7 +27,7 @@ pub enum Drag {
 }
 
 const PT: f32 = 96.0 / 72.0;
-const FORMATS: &[(&str, &str)] = &[
+pub(super) const FORMATS: &[(&str, &str)] = &[
     ("General", "General"),
     ("Number", "#,##0.00"),
     ("Integer", "#,##0"),
@@ -44,7 +44,7 @@ const FORMATS: &[(&str, &str)] = &[
     ("Date and time", "yyyy-mm-dd h:mm"),
     ("Text", "@"),
 ];
-const SIZES: [f32; 14] = [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 36.0, 48.0, 72.0];
+pub(super) const SIZES: [f32; 14] = [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 36.0, 48.0, 72.0];
 
 /// Screen geometry of the grid for one frame.
 struct Geo {
@@ -248,128 +248,7 @@ impl SheetTab {
         ctx.memory_mut(|m| m.request_focus(egui::Id::new("sheet-grid")));
     }
 
-    // ------------------------------------------------------------ toolbar
-
-    pub fn toolbar(&mut self, ui: &mut Ui) {
-        let st = self.cur_style();
-        let mut acted = false;
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            if tool_enabled(ui, self.can_undo(), "Undo", "Undo (Ctrl+Z)").clicked() {
-                self.undo();
-                acted = true;
-            }
-            if tool_enabled(ui, self.can_redo(), "Redo", "Redo (Ctrl+Y)").clicked() {
-                self.redo();
-                acted = true;
-            }
-            sep(ui);
-            let font = st.font.clone().unwrap_or_else(|| "Carlito".into());
-            egui::ComboBox::from_id_salt("sh-font").width(92.0).selected_text(&font).show_ui(ui, |ui| {
-                for f in FONT_CHOICES {
-                    if ui.selectable_label(font == *f, *f).clicked() {
-                        let f = f.to_string();
-                        self.style_sel(move |s| s.font = Some(f.clone()));
-                        acted = true;
-                    }
-                }
-            });
-            let size = st.font_size();
-            egui::ComboBox::from_id_salt("sh-size").width(40.0).selected_text(format!("{size}")).show_ui(ui, |ui| {
-                for s in SIZES {
-                    if ui.selectable_label((size - s).abs() < 0.01, format!("{s}")).clicked() {
-                        self.style_sel(move |st| st.size = Some(s));
-                        acted = true;
-                    }
-                }
-            });
-            sep(ui);
-            if style_toggle(ui, st.bold, 'B', "Bold (Ctrl+B)").clicked() {
-                let v = !st.bold;
-                self.style_sel(move |s| s.bold = v);
-                acted = true;
-            }
-            if style_toggle(ui, st.italic, 'I', "Italic (Ctrl+I)").clicked() {
-                let v = !st.italic;
-                self.style_sel(move |s| s.italic = v);
-                acted = true;
-            }
-            if style_toggle(ui, st.underline, 'U', "Underline (Ctrl+U)").clicked() {
-                let v = !st.underline;
-                self.style_sel(move |s| s.underline = v);
-                acted = true;
-            }
-            if style_toggle(ui, st.strike, 'S', "Strikethrough").clicked() {
-                let v = !st.strike;
-                self.style_sel(move |s| s.strike = v);
-                acted = true;
-            }
-            if let Some(c) = widgets::color_pick(ui, "sh-color", "Color", st.color, true, "Text colour") {
-                self.style_sel(move |s| s.color = c);
-                acted = true;
-            }
-            if let Some(c) = widgets::color_pick(ui, "sh-fill", "Fill", st.fill, true, "Fill colour") {
-                self.style_sel(move |s| s.fill = c);
-                acted = true;
-            }
-            sep(ui);
-            for (a, l, tip) in [(HAlign::Left, "Left", "Align left"), (HAlign::Center, "Center", "Center"), (HAlign::Right, "Right", "Align right")] {
-                if toggle(ui, st.h_align == a, l, tip).clicked() {
-                    let v = if st.h_align == a { HAlign::General } else { a };
-                    self.style_sel(move |s| s.h_align = v);
-                    acted = true;
-                }
-            }
-            if toggle(ui, st.wrap, "Wrap", "Wrap text").clicked() {
-                let v = !st.wrap;
-                self.style_sel(move |s| s.wrap = v);
-                acted = true;
-            }
-            let merged = self.wb.sheets[self.s()].merges.iter().any(|m| m.intersects(&self.sel()));
-            if toggle(ui, merged, "Merge", "Merge or unmerge cells").clicked() {
-                self.merge();
-                acted = true;
-            }
-            sep(ui);
-            let cur_fmt = st.num_fmt().to_string();
-            let label = FORMATS.iter().find(|(_, c)| *c == cur_fmt).map(|(l, _)| *l).unwrap_or("Custom");
-            egui::ComboBox::from_id_salt("sh-numfmt").width(84.0).selected_text(label).show_ui(ui, |ui| {
-                for (l, c) in FORMATS {
-                    if ui.selectable_label(*c == cur_fmt, *l).clicked() {
-                        self.number_format(c);
-                        acted = true;
-                    }
-                }
-            });
-            if tool(ui, ".0−", "Fewer decimal places").clicked() {
-                self.decimals(-1);
-                acted = true;
-            }
-            if tool(ui, ".0+", "More decimal places").clicked() {
-                self.decimals(1);
-                acted = true;
-            }
-            sep(ui);
-            ui.menu_button("Borders", |ui| {
-                self.borders_menu(ui);
-            });
-            if tool(ui, "Sum", "AutoSum").clicked() {
-                self.autosum("SUM");
-            }
-            if tool(ui, "Sort A–Z", "Sort ascending by the current column").clicked() {
-                self.sort_sel(false);
-                acted = true;
-            }
-            if tool(ui, "Chart", "Insert a chart from the selection").clicked() {
-                self.open_chart_dialog(None);
-            }
-        });
-        if acted {
-            self.refocus(ui.ctx());
-        }
-    }
-
-    fn borders_menu(&mut self, ui: &mut Ui) {
+    pub(super) fn borders_menu(&mut self, ui: &mut Ui) {
         let thin = Some(Border::thin());
         let items: [(&str, u8); 7] = [
             ("All borders", 0),
@@ -414,7 +293,7 @@ impl SheetTab {
         }
     }
 
-    fn open_chart_dialog(&mut self, idx: Option<usize>) {
+    pub(super) fn open_chart_dialog(&mut self, idx: Option<usize>) {
         let s = self.s();
         match idx {
             Some(i) => {
@@ -428,259 +307,6 @@ impl SheetTab {
                 }
                 self.dialog = Dialog::Chart { idx: None, kind: ChartKind::Column, title: String::new(), source: r.a1(), rows: false };
             }
-        }
-    }
-
-    // ------------------------------------------------------------ menus
-
-    pub fn menu_edit(&mut self, ui: &mut Ui) {
-        if ui.add_enabled(self.can_undo(), egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() {
-            self.undo();
-        }
-        if ui.add_enabled(self.can_redo(), egui::Button::new("Redo").shortcut_text("Ctrl+Y")).clicked() {
-            self.redo();
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() {
-            let t = self.copy(true);
-            ui.ctx().copy_text(t);
-        }
-        if ui.add(egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() {
-            let t = self.copy(false);
-            ui.ctx().copy_text(t);
-        }
-        if ui.add(egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
-            self.refocus(ui.ctx());
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-        }
-        let has_clip = self.clip.is_some();
-        if ui.add_enabled(has_clip, egui::Button::new("Paste Values Only")).clicked() {
-            if let Some((t, ..)) = self.clip.clone() {
-                self.paste(&t, PasteMode::Values);
-            }
-        }
-        if ui.add_enabled(has_clip, egui::Button::new("Paste Formatting Only")).clicked() {
-            if let Some((t, ..)) = self.clip.clone() {
-                self.paste(&t, PasteMode::Formats);
-            }
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Clear Contents").shortcut_text("Delete")).clicked() {
-            self.clear(false);
-        }
-        if ui.button("Clear All").clicked() {
-            self.clear(true);
-        }
-        if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
-            self.select_all();
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Find and Replace…").shortcut_text("Ctrl+F")).clicked() {
-            self.find.open = true;
-            self.find.focus = true;
-        }
-        if ui.add(egui::Button::new("Go To…").shortcut_text("Ctrl+G")).clicked() {
-            self.dialog = Dialog::GoTo(self.sel().a1());
-        }
-    }
-
-    pub fn menu_view(&mut self, ui: &mut Ui) {
-        ui.menu_button("Freeze", |ui| {
-            if ui.button("Top row").clicked() {
-                self.freeze(1, 0);
-                ui.close();
-            }
-            if ui.button("First column").clicked() {
-                self.freeze(0, 1);
-                ui.close();
-            }
-            if ui.button("Up to the current cell").clicked() {
-                self.freeze(self.cur.row, self.cur.col);
-                ui.close();
-            }
-            if ui.button("Unfreeze").clicked() {
-                self.freeze(0, 0);
-                ui.close();
-            }
-        });
-        let s = self.s();
-        let mut grid = !self.wb.sheets[s].hide_grid;
-        if ui.checkbox(&mut grid, "Gridlines").changed() {
-            self.wb.sheets[s].hide_grid = !grid;
-            self.dirty = true;
-        }
-        ui.separator();
-        for z in [0.75, 1.0, 1.25, 1.5, 2.0] {
-            if ui.radio((self.zoom - z as f32).abs() < 0.01, format!("{:.0}%", z * 100.0)).clicked() {
-                self.zoom = z;
-                ui.close();
-            }
-        }
-    }
-
-    pub fn menu_insert(&mut self, ui: &mut Ui) {
-        if ui.button("Rows Above").clicked() {
-            self.insert(Axis::Row, false);
-        }
-        if ui.button("Rows Below").clicked() {
-            self.insert(Axis::Row, true);
-        }
-        if ui.button("Columns Left").clicked() {
-            self.insert(Axis::Col, false);
-        }
-        if ui.button("Columns Right").clicked() {
-            self.insert(Axis::Col, true);
-        }
-        ui.separator();
-        if ui.button("Sheet").clicked() {
-            self.add_sheet();
-        }
-        if ui.button("Chart…").clicked() {
-            self.open_chart_dialog(None);
-        }
-        ui.menu_button("Function", |ui| {
-            for f in ["SUM", "AVERAGE", "COUNT", "MAX", "MIN"] {
-                if ui.button(f).clicked() {
-                    self.autosum(f);
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if ui.button("All functions…").clicked() {
-                self.dialog = Dialog::Functions(String::new());
-                ui.close();
-            }
-        });
-        if ui.button("Note…").clicked() {
-            let note = self.wb.sheets[self.s()].get(self.cur).and_then(|c| c.note.clone()).unwrap_or_default();
-            self.dialog = Dialog::Note(note);
-        }
-        if ui.button("Today's Date").clicked() {
-            self.snapshot();
-            let s = self.s();
-            self.wb.set_input(s, self.cur, &crate::settings::today());
-            self.changed();
-        }
-    }
-
-    pub fn menu_format(&mut self, ui: &mut Ui) {
-        ui.menu_button("Number", |ui| {
-            for (l, c) in FORMATS {
-                if ui.button(*l).clicked() {
-                    self.number_format(c);
-                    ui.close();
-                }
-            }
-        });
-        ui.menu_button("Text", |ui| {
-            let st = self.cur_style();
-            if ui.add(egui::Button::new("Bold").shortcut_text("Ctrl+B")).clicked() {
-                self.style_sel(move |s| s.bold = !st.bold);
-            }
-            if ui.add(egui::Button::new("Italic").shortcut_text("Ctrl+I")).clicked() {
-                self.style_sel(move |s| s.italic = !st.italic);
-            }
-            if ui.add(egui::Button::new("Underline").shortcut_text("Ctrl+U")).clicked() {
-                self.style_sel(move |s| s.underline = !st.underline);
-            }
-            if ui.button("Strikethrough").clicked() {
-                self.style_sel(move |s| s.strike = !st.strike);
-            }
-        });
-        ui.menu_button("Alignment", |ui| {
-            for (a, l) in [(HAlign::General, "General"), (HAlign::Left, "Left"), (HAlign::Center, "Center"), (HAlign::Right, "Right")] {
-                if ui.button(l).clicked() {
-                    self.style_sel(move |s| s.h_align = a);
-                }
-            }
-            ui.separator();
-            for (a, l) in [(VAlign::Top, "Top"), (VAlign::Middle, "Middle"), (VAlign::Bottom, "Bottom")] {
-                if ui.button(l).clicked() {
-                    self.style_sel(move |s| s.v_align = a);
-                }
-            }
-            ui.separator();
-            if ui.button("Increase indent").clicked() {
-                self.style_sel(|s| s.indent = s.indent.saturating_add(1).min(15));
-            }
-            if ui.button("Decrease indent").clicked() {
-                self.style_sel(|s| s.indent = s.indent.saturating_sub(1));
-            }
-        });
-        if ui.button("Wrap Text").clicked() {
-            let v = !self.cur_style().wrap;
-            self.style_sel(move |s| s.wrap = v);
-        }
-        if ui.button("Merge / Unmerge").clicked() {
-            self.merge();
-        }
-        ui.menu_button("Borders", |ui| self.borders_menu(ui));
-        ui.separator();
-        if ui.button("Column Width…").clicked() {
-            self.dialog = Dialog::Size { cols: true, value: self.cols_axis().size(self.cur.col) };
-        }
-        if ui.button("Row Height…").clicked() {
-            self.dialog = Dialog::Size { cols: false, value: self.rows_axis().size(self.cur.row) };
-        }
-        ui.menu_button("Hide and Show", |ui| {
-            if ui.button("Hide rows").clicked() {
-                self.hide(false, true);
-            }
-            if ui.button("Hide columns").clicked() {
-                self.hide(true, true);
-            }
-            if ui.button("Show rows").clicked() {
-                self.hide(false, false);
-            }
-            if ui.button("Show columns").clicked() {
-                self.hide(true, false);
-            }
-        });
-        ui.separator();
-        if ui.button("Conditional Formatting…").clicked() {
-            self.dialog = Dialog::Cond {
-                range: self.sel_used().a1(),
-                rule: 0,
-                a: String::new(),
-                b: String::new(),
-                fill: Some(affice_core::Color::rgb(0xf2, 0xdc, 0xdc)),
-            };
-        }
-        if ui.button("Clear Conditional Formatting").clicked() {
-            self.snapshot();
-            let s = self.s();
-            let r = self.sel();
-            self.wb.sheets[s].cond_formats.retain(|c| !c.range.intersects(&r));
-            self.dirty = true;
-        }
-        if ui.button("Clear Formatting").clicked() {
-            self.style_sel(|s| *s = Style::default());
-        }
-    }
-
-    pub fn menu_tools(&mut self, ui: &mut Ui) {
-        if ui.button("Sort…").clicked() {
-            let r = self.sel_used();
-            let header = self.looks_like_header(r);
-            self.dialog = Dialog::Sort { col: self.cur.col, desc: false, header };
-        }
-        if ui.button("Remove Duplicates").clicked() {
-            let s = self.s();
-            let mut r = self.sel_used();
-            if r.is_single() {
-                r = affice_sheets::ops::current_region(&self.wb, s, self.cur);
-            }
-            let header = self.looks_like_header(r);
-            self.snapshot();
-            let n = affice_sheets::ops::remove_duplicates(&mut self.wb, s, r, header);
-            self.changed();
-            self.message = format!("Removed {n} duplicate rows");
-        }
-        if ui.button("Recalculate").clicked() {
-            self.changed();
-        }
-        if ui.button("Function List…").clicked() {
-            self.dialog = Dialog::Functions(String::new());
         }
     }
 
@@ -776,14 +402,14 @@ impl SheetTab {
                         }
                         if ui.input(|i| i.key_pressed(Key::Enter)) {
                             self.commit_edit();
-                            self.move_cur(1, 0, false);
+                            self.step(true, false);
                             self.refocus(ctx);
                         } else if ui.input(|i| i.key_pressed(Key::Escape)) {
                             self.cancel_edit();
                             self.refocus(ctx);
                         } else if ui.input(|i| i.key_pressed(Key::Tab)) {
                             self.commit_edit();
-                            self.move_cur(0, 1, false);
+                            self.step(false, false);
                             self.refocus(ctx);
                         }
                     }
@@ -1241,18 +867,18 @@ impl SheetTab {
             let last_c = last_vis_col.min(MAX_COLS - 1);
             let area = g.cells_area();
             let main_clip = Rect::from_min_max(pos2(area.left() + g.fw, area.top() + g.fh), area.max);
-            self.paint_region(&painter.with_clip_rect(main_clip), &g, &cols, &rows, first_r..=last_r, first_c..=last_c, &cache, p.grid);
+            self.paint_region(&painter.with_clip_rect(main_clip), &g, &cols, &rows, first_r..=last_r, first_c..=last_c, &cache, crate::theme::LIGHT.grid);
             if fr > 0 {
                 let clip = Rect::from_min_max(pos2(area.left() + g.fw, area.top()), pos2(area.right(), area.top() + g.fh));
-                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, 0..=fr - 1, first_c..=last_c, &cache, p.grid);
+                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, 0..=fr - 1, first_c..=last_c, &cache, crate::theme::LIGHT.grid);
             }
             if fc > 0 {
                 let clip = Rect::from_min_max(pos2(area.left(), area.top() + g.fh), pos2(area.left() + g.fw, area.bottom()));
-                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, first_r..=last_r, 0..=fc - 1, &cache, p.grid);
+                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, first_r..=last_r, 0..=fc - 1, &cache, crate::theme::LIGHT.grid);
             }
             if fr > 0 && fc > 0 {
                 let clip = Rect::from_min_size(area.min, vec2(g.fw, g.fh));
-                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, 0..=fr - 1, 0..=fc - 1, &cache, p.grid);
+                self.paint_region(&painter.with_clip_rect(clip), &g, &cols, &rows, 0..=fr - 1, 0..=fc - 1, &cache, crate::theme::LIGHT.grid);
             }
             // charts
             for (i, ch) in sh.charts.iter().enumerate() {
@@ -2013,11 +1639,11 @@ impl SheetTab {
             self.refocus(&ctx);
         } else if let Some(shift) = enter {
             self.commit_edit();
-            self.move_cur(if shift { -1 } else { 1 }, 0, false);
+            self.step(true, shift);
             self.refocus(&ctx);
         } else if let Some(shift) = tab {
             self.commit_edit();
-            self.move_cur(0, if shift { -1 } else { 1 }, false);
+            self.step(false, shift);
             self.refocus(&ctx);
         } else if let Some((dr, dc)) = arrow {
             self.commit_edit();
@@ -2151,7 +1777,7 @@ impl SheetTab {
                         self.anchor = CellAddr::new(if r == sel.r1 { sel.r2 } else { sel.r1 }, if c == sel.c1 { sel.c2 } else { sel.c1 });
                     }
                 } else {
-                    self.move_cur(dr, dc, false);
+                    self.step(key == Key::Enter, shift);
                 }
             }
             Key::F2 => {

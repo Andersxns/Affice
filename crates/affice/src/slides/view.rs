@@ -4,12 +4,12 @@ use super::render::{self, Fx, Mode, Rc, PT};
 use super::*;
 use crate::doc::view::{dialog_buttons, modal};
 use crate::images::ImageCache;
-use crate::theme::{c32, pal, stroke, FONT_CHOICES};
-use crate::widgets::{self, sep, style_toggle, toggle, tool, tool_enabled};
+use crate::theme::{c32, pal, stroke};
+use crate::widgets::{self, sep};
 use affice_core::Color;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, Event, FontId, Key, Modifiers, Rect, Sense, Ui};
 
-const SIZES: [f32; 17] = [10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 54.0, 60.0, 72.0, 96.0];
+pub(super) const SIZES: [f32; 17] = [10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 54.0, 60.0, 72.0, 96.0];
 const TEXT_ID: &str = "slide-text";
 const CANVAS_ID: &str = "slides-canvas";
 const SHAPES: [Geom; 12] = [
@@ -78,7 +78,7 @@ fn handle_cursor(h: u8, rot: f32) -> CursorIcon {
 }
 
 impl SlidesTab {
-    fn snap_c(&mut self, ctx: &egui::Context) {
+    pub(super) fn snap_c(&mut self, ctx: &egui::Context) {
         let id = egui::Id::new("slides-prop-snap");
         let now = ctx.input(|i| i.time);
         let last = ctx.data(|d| d.get_temp::<f64>(id)).unwrap_or(-10.0);
@@ -89,112 +89,12 @@ impl SlidesTab {
         ctx.data_mut(|d| d.insert_temp(id, now));
     }
 
-    fn sel_ph(&self) -> Option<Placeholder> {
+    pub(super) fn sel_ph(&self) -> Option<Placeholder> {
         let id = self.edit.as_ref().map(|e| e.target.id()).or(self.sel.first().copied())?;
         find(&self.slide().elements, id).and_then(|e| e.placeholder)
     }
 
-    // ------------------------------------------------------------ toolbar
-
-    pub fn toolbar(&mut self, ui: &mut Ui) {
-        let (run, para) = self.cur_run();
-        let ph = self.sel_ph();
-        let def = self.pres.default_run(ph);
-        let ctx = ui.ctx().clone();
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            if tool_enabled(ui, !self.undo.is_empty(), "Undo", "Undo (Ctrl+Z)").clicked() {
-                self.undo();
-            }
-            if tool_enabled(ui, !self.redo.is_empty(), "Redo", "Redo (Ctrl+Y)").clicked() {
-                self.redo();
-            }
-            sep(ui);
-            ui.menu_button("New Slide", |ui| {
-                for l in Layout::ALL {
-                    if ui.button(l.label()).clicked() {
-                        self.add_slide(l);
-                        ui.close();
-                    }
-                }
-            });
-            sep(ui);
-            if toggle(ui, self.tool == Tool::TextBox, "Text Box", "Draw a text box").clicked() {
-                self.tool = if self.tool == Tool::TextBox { Tool::Select } else { Tool::TextBox };
-            }
-            ui.menu_button(if matches!(self.tool, Tool::Shape(_)) { "Shape ●" } else { "Shape" }, |ui| self.shape_menu(ui));
-            if tool(ui, "Image", "Insert a picture").clicked() {
-                self.pick_image();
-            }
-            if tool(ui, "Table", "Insert a table").clicked() {
-                self.dialog = Dialog::Table { rows: 3, cols: 3 };
-            }
-            if tool(ui, "Chart", "Insert a chart").clicked() {
-                self.insert_chart();
-            }
-            sep(ui);
-            let font = run.font.clone().unwrap_or(def.0.clone());
-            egui::ComboBox::from_id_salt("sl-font").width(84.0).selected_text(&font).show_ui(ui, |ui| {
-                for f in FONT_CHOICES {
-                    if ui.selectable_label(font == *f, *f).clicked() {
-                        let f = f.to_string();
-                        self.format_text(move |r| r.font = Some(f.clone()));
-                    }
-                }
-            });
-            let size = run.size.unwrap_or(def.1);
-            egui::ComboBox::from_id_salt("sl-size").width(40.0).selected_text(format!("{}", size.round())).show_ui(ui, |ui| {
-                for s in SIZES {
-                    if ui.selectable_label((size - s).abs() < 0.1, format!("{s}")).clicked() {
-                        self.format_text(move |r| r.size = Some(s));
-                    }
-                }
-            });
-            sep(ui);
-            if style_toggle(ui, run.bold, 'B', "Bold (Ctrl+B)").clicked() {
-                let v = !run.bold;
-                self.format_text(move |r| r.bold = v);
-            }
-            if style_toggle(ui, run.italic, 'I', "Italic (Ctrl+I)").clicked() {
-                let v = !run.italic;
-                self.format_text(move |r| r.italic = v);
-            }
-            if style_toggle(ui, run.underline, 'U', "Underline (Ctrl+U)").clicked() {
-                let v = !run.underline;
-                self.format_text(move |r| r.underline = v);
-            }
-            if style_toggle(ui, run.strike, 'S', "Strikethrough").clicked() {
-                let v = !run.strike;
-                self.format_text(move |r| r.strike = v);
-            }
-            let cur_col = run.color.map(|c| c.resolve(&self.pres.theme));
-            if let Some(c) = widgets::color_pick(ui, "sl-color", "Color", cur_col, true, "Text colour") {
-                self.format_text(move |r| r.color = c.map(Paint::Rgb));
-            }
-            sep(ui);
-            for (a, l, tip) in [(HAlign::Left, "Left", "Align left"), (HAlign::Center, "Center", "Center"), (HAlign::Right, "Right", "Align right")] {
-                if toggle(ui, para.align == a, l, tip).clicked() {
-                    self.format_paras(move |p| p.align = a);
-                }
-            }
-            let bullets = matches!(para.bullet, Some(Bullet::Char(_)));
-            if toggle(ui, bullets, "Bullets", "Bulleted list").clicked() {
-                self.format_paras(move |p| p.bullet = if bullets { None } else { Some(Bullet::Char("•".into())) });
-            }
-            let numbers = matches!(para.bullet, Some(Bullet::Number));
-            if toggle(ui, numbers, "Numbers", "Numbered list").clicked() {
-                self.format_paras(move |p| p.bullet = if numbers { None } else { Some(Bullet::Number) });
-            }
-            sep(ui);
-            ui.menu_button("Arrange", |ui| self.arrange_menu(ui));
-            sep(ui);
-            if tool(ui, "Present", "Start the slide show from this slide (Shift+F5)").clicked() {
-                self.start_show(&ctx, self.cur);
-            }
-        });
-    }
-
-    fn shape_menu(&mut self, ui: &mut Ui) {
+    pub(super) fn shape_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(170.0);
         for g in SHAPES {
             if ui.button(g.label()).clicked() {
@@ -214,7 +114,7 @@ impl SlidesTab {
         });
     }
 
-    fn arrange_menu(&mut self, ui: &mut Ui) {
+    pub(super) fn arrange_menu(&mut self, ui: &mut Ui) {
         let has = !self.sel.is_empty();
         for (l, k) in [("Bring to Front", 0u8), ("Bring Forward", 1), ("Send Backward", 2), ("Send to Back", 3)] {
             if ui.add_enabled(has, egui::Button::new(l)).clicked() {
@@ -255,196 +155,12 @@ impl SlidesTab {
         }
     }
 
-    fn pick_image(&mut self) {
+    pub(super) fn pick_image(&mut self) {
         if let Some(path) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "gif", "bmp", "webp"]).pick_file() {
             match std::fs::read(&path) {
                 Ok(b) => self.insert_image(b),
                 Err(e) => self.message = e.to_string(),
             }
-        }
-    }
-
-    // ------------------------------------------------------------ menus
-
-    pub fn menu_edit(&mut self, ui: &mut Ui) {
-        if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() {
-            self.undo();
-        }
-        if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo").shortcut_text("Ctrl+Y")).clicked() {
-            self.redo();
-        }
-        ui.separator();
-        let has = !self.sel.is_empty() && self.edit.is_none();
-        if ui.add_enabled(has, egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() {
-            let t = self.copy_sel();
-            ui.ctx().copy_text(t);
-            self.delete_sel();
-        }
-        if ui.add_enabled(has, egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() {
-            let t = self.copy_sel();
-            ui.ctx().copy_text(t);
-        }
-        if ui.add_enabled(!self.clip.is_empty(), egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
-            self.paste_elements();
-        }
-        if ui.add_enabled(has, egui::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
-            self.duplicate_sel();
-        }
-        if ui.add_enabled(has, egui::Button::new("Delete").shortcut_text("Delete")).clicked() {
-            self.delete_sel();
-        }
-        ui.separator();
-        if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
-            self.finish_edit();
-            self.sel = self.slide().elements.iter().map(|e| e.id).collect();
-        }
-    }
-
-    pub fn menu_view(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.show_notes, "Speaker Notes");
-        ui.separator();
-        if ui.radio(self.zoom.is_none(), "Fit to Window").clicked() {
-            self.zoom = None;
-            ui.close();
-        }
-        for z in [0.5f32, 0.75, 1.0, 1.5, 2.0] {
-            if ui.radio(self.zoom == Some(z), format!("{:.0}%", z * 100.0)).clicked() {
-                self.zoom = Some(z);
-                ui.close();
-            }
-        }
-        ui.separator();
-        let ctx = ui.ctx().clone();
-        if ui.add(egui::Button::new("Slide Show").shortcut_text("F5")).clicked() {
-            self.start_show(&ctx, 0);
-            ui.close();
-        }
-        if ui.add(egui::Button::new("From Current Slide").shortcut_text("Shift+F5")).clicked() {
-            self.start_show(&ctx, self.cur);
-            ui.close();
-        }
-    }
-
-    pub fn menu_insert(&mut self, ui: &mut Ui) {
-        ui.menu_button("New Slide", |ui| {
-            for l in Layout::ALL {
-                if ui.button(l.label()).clicked() {
-                    self.add_slide(l);
-                    ui.close();
-                }
-            }
-        });
-        if ui.button("Duplicate Slide").clicked() {
-            self.duplicate_slide();
-        }
-        ui.separator();
-        if ui.button("Text Box").clicked() {
-            self.tool = Tool::TextBox;
-        }
-        ui.menu_button("Shape", |ui| self.shape_menu(ui));
-        if ui.button("Image…").clicked() {
-            self.pick_image();
-        }
-        if ui.button("Table…").clicked() {
-            self.dialog = Dialog::Table { rows: 3, cols: 3 };
-        }
-        if ui.button("Chart").clicked() {
-            self.insert_chart();
-        }
-        ui.separator();
-        let mut n = self.pres.slide_numbers;
-        if ui.checkbox(&mut n, "Slide Numbers").changed() {
-            self.snapshot();
-            self.pres.slide_numbers = n;
-        }
-    }
-
-    pub fn menu_format(&mut self, ui: &mut Ui) {
-        ui.menu_button("Text", |ui| {
-            let (run, _) = self.cur_run();
-            let def = self.pres.default_run(self.sel_ph()).1;
-            if ui.add(egui::Button::new("Bold").shortcut_text("Ctrl+B")).clicked() {
-                self.format_text(move |r| r.bold = !run.bold);
-            }
-            if ui.add(egui::Button::new("Italic").shortcut_text("Ctrl+I")).clicked() {
-                self.format_text(move |r| r.italic = !run.italic);
-            }
-            if ui.add(egui::Button::new("Underline").shortcut_text("Ctrl+U")).clicked() {
-                self.format_text(move |r| r.underline = !run.underline);
-            }
-            if ui.button("Strikethrough").clicked() {
-                self.format_text(move |r| r.strike = !run.strike);
-            }
-            ui.separator();
-            if ui.add(egui::Button::new("Bigger").shortcut_text("Ctrl+]")).clicked() {
-                self.format_text(move |r| r.size = Some((r.size.unwrap_or(def) + 2.0).min(400.0)));
-            }
-            if ui.add(egui::Button::new("Smaller").shortcut_text("Ctrl+[")).clicked() {
-                self.format_text(move |r| r.size = Some((r.size.unwrap_or(def) - 2.0).max(4.0)));
-            }
-            ui.separator();
-            if ui.button("Clear Formatting").clicked() {
-                self.format_text(|r| {
-                    let t = std::mem::take(&mut r.text);
-                    let link = r.link.take();
-                    *r = TextRun { text: t, link, ..Default::default() };
-                });
-            }
-        });
-        ui.menu_button("Paragraph", |ui| {
-            for (a, l) in [(HAlign::Left, "Align Left"), (HAlign::Center, "Center"), (HAlign::Right, "Align Right"), (HAlign::Justify, "Justify")] {
-                if ui.button(l).clicked() {
-                    self.format_paras(move |p| p.align = a);
-                }
-            }
-            ui.separator();
-            if ui.add(egui::Button::new("Increase List Level").shortcut_text("Tab")).clicked() {
-                self.format_paras(|p| p.level = (p.level + 1).min(8));
-            }
-            if ui.add(egui::Button::new("Decrease List Level").shortcut_text("Shift+Tab")).clicked() {
-                self.format_paras(|p| p.level = p.level.saturating_sub(1));
-            }
-            ui.separator();
-            for (v, l) in [(1.0f32, "Single spacing"), (1.15, "1.15 spacing"), (1.5, "1.5 spacing"), (2.0, "Double spacing")] {
-                if ui.button(l).clicked() {
-                    self.format_paras(move |p| p.line = if v == 1.0 { None } else { Some(v) });
-                }
-            }
-        });
-        ui.menu_button("Arrange", |ui| self.arrange_menu(ui));
-        ui.separator();
-        ui.menu_button("Slide Layout", |ui| {
-            let cur = self.slide().layout;
-            for l in Layout::ALL {
-                if ui.radio(cur == l, l.label()).clicked() {
-                    self.set_layout(l);
-                    ui.close();
-                }
-            }
-        });
-        ui.menu_button("Theme", |ui| {
-            for t in m_themes() {
-                if ui.radio(self.pres.theme.name == t.name, t.name.clone()).clicked() {
-                    self.snapshot();
-                    self.pres.theme = t;
-                    ui.close();
-                }
-            }
-        });
-    }
-
-    pub fn menu_tools(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        if ui.add(egui::Button::new("Start Slide Show").shortcut_text("F5")).clicked() {
-            self.start_show(&ctx, 0);
-        }
-        let hidden = self.slide().hidden;
-        if ui.button(if hidden { "Show Slide" } else { "Hide Slide" }).clicked() {
-            self.snapshot();
-            self.slide_mut().hidden = !hidden;
-        }
-        if ui.button("Delete Slide").clicked() {
-            self.delete_slide();
         }
     }
 
@@ -1221,6 +937,7 @@ impl SlidesTab {
         let avail = ui.available_rect_before_wrap();
         ui.painter().rect_filled(avail, 0.0, p.desk);
         let fit = ((avail.width() - 48.0) / self.pres.width).min((avail.height() - 48.0) / self.pres.height).max(0.05);
+        self.fit_zoom = fit;
         let k = self.zoom.unwrap_or(fit);
         let (sw, sh) = (self.pres.width * k, self.pres.height * k);
         let content = vec2((sw + 48.0).max(avail.width()), (sh + 48.0).max(avail.height()));
@@ -2191,6 +1908,6 @@ impl SlidesTab {
     }
 }
 
-fn m_themes() -> Vec<affice_slides::model::Theme> {
+pub(super) fn m_themes() -> Vec<affice_slides::model::Theme> {
     affice_slides::model::Theme::builtin()
 }

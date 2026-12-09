@@ -1,6 +1,7 @@
 //! The document editor: editing state and operations. Drawing and input live in `view`.
 
 pub mod layout;
+pub mod ribbon;
 pub mod view;
 
 use affice_docs::model::*;

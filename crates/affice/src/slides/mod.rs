@@ -1,6 +1,7 @@
 //! Presentation editor: state and editing operations. Drawing is in `render`, the UI in `view`.
 
 pub mod render;
+mod ribbon;
 pub mod view;
 
 use affice_slides::model::*;
@@ -81,6 +82,8 @@ pub struct SlidesTab {
     pub clip: Vec<Element>,
     /// None fits the slide to the window.
     pub zoom: Option<f32>,
+    /// The zoom that fits the slide in the window, from the last frame.
+    pub fit_zoom: f32,
     pub show: Option<Show>,
     pub dialog: Dialog,
     pub guides: Vec<(bool, f32)>,
@@ -328,6 +331,7 @@ impl SlidesTab {
             drag: Drag::None,
             clip: vec![],
             zoom: None,
+            fit_zoom: 1.0,
             show: None,
             dialog: Dialog::None,
             guides: vec![],

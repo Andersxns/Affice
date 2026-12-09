@@ -32,7 +32,7 @@ Affice is a Cargo workspace. The four library crates know nothing about the inte
 | `crates/affice-docs` | The document model (`model.rs`) and the readers and writers in `io/`: DOCX, ODT, RTF, HTML, Markdown and plain text. |
 | `crates/affice-sheets` | The workbook model, the formula parser and evaluator (`engine/`), the functions grouped by category (`functions/`), number formats (`numfmt.rs`), sheet operations (`ops.rs`) and XLSX, ODS and CSV (`io/`). |
 | `crates/affice-slides` | The presentation model and PPTX and ODP (`io/`). |
-| `crates/affice` | The desktop app, built with [egui](https://github.com/emilk/egui): the window, tabs and menus (`app.rs`), the start screen, the theme and shared controls (`theme.rs`, `widgets.rs`), charts, templates and one folder per editor (`doc/`, `sheet/`, `slides/`). |
+| `crates/affice` | The desktop app, built with [egui](https://github.com/emilk/egui): the window, title band, tabs and status bar (`app.rs`), the Home screen and File view (`backstage.rs`), the ribbon controls and icons (`ribbon.rs`, `icons.rs`), the theme and shared controls (`theme.rs`, `widgets.rs`), each editor's ribbon tabs (`doc/ribbon.rs`, `sheet/ribbon.rs`, `slides/ribbon.rs`), charts, templates and one folder per editor (`doc/`, `sheet/`, `slides/`). |
 
 Other folders:
 

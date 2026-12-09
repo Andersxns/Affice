@@ -13,45 +13,6 @@ pub fn tool(ui: &mut Ui, label: &str, tip: &str) -> Response {
     }
 }
 
-pub fn tool_enabled(ui: &mut Ui, enabled: bool, label: &str, tip: &str) -> Response {
-    let r = ui.add_enabled(enabled, egui::Button::new(label).frame_when_inactive(false).min_size(Vec2::new(0.0, 22.0)));
-    if tip.is_empty() {
-        r
-    } else {
-        r.on_hover_text(tip)
-    }
-}
-
-/// A button that stays highlighted while `on`.
-pub fn toggle(ui: &mut Ui, on: bool, label: impl Into<egui::WidgetText>, tip: &str) -> Response {
-    let p = pal(ui.ctx());
-    let mut b = egui::Button::new(label).min_size(Vec2::new(22.0, 22.0));
-    if on {
-        b = b.fill(p.accent_soft).stroke(crate::theme::stroke(1.0, p.strong_line));
-    } else {
-        b = b.frame_when_inactive(false);
-    }
-    let r = ui.add(b);
-    if tip.is_empty() {
-        r
-    } else {
-        r.on_hover_text(tip)
-    }
-}
-
-/// Bold, italic, underline and strike toggles drawn in their own style.
-pub fn style_toggle(ui: &mut Ui, on: bool, which: char, tip: &str) -> Response {
-    let t = RichText::new(which.to_string());
-    let t = match which {
-        'B' => t.strong(),
-        'I' => t.italics(),
-        'U' => t.underline(),
-        'S' => t.strikethrough(),
-        _ => t,
-    };
-    toggle(ui, on, t, tip)
-}
-
 pub fn sep(ui: &mut Ui) {
     let p = pal(ui.ctx());
     let (r, _) = ui.allocate_exact_size(Vec2::new(9.0, 20.0), Sense::hover());
