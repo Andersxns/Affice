@@ -555,6 +555,186 @@ pub fn current_region(wb: &Workbook, sheet: usize, a: CellAddr) -> Range {
     }
 }
 
+/// The text a filter list shows for a cell ("" for blanks).
+pub fn filter_key(wb: &Workbook, sheet: usize, a: CellAddr) -> String {
+    if wb.sheets[sheet].value(a).is_empty() {
+        String::new()
+    } else {
+        wb.display(sheet, a).text
+    }
+}
+
+/// The distinct values in one column of the filter's data rows, sorted as numbers then text.
+pub fn filter_values(wb: &Workbook, sheet: usize, col: u32) -> Vec<String> {
+    let Some(f) = &wb.sheets[sheet].filter else { return vec![] };
+    let mut seen = BTreeSet::new();
+    let mut nums: Vec<(f64, String)> = vec![];
+    let mut texts: Vec<String> = vec![];
+    for r in f.range.r1 + 1..=f.range.r2 {
+        let a = CellAddr::new(r, col);
+        let k = filter_key(wb, sheet, a);
+        if !seen.insert(k.clone()) {
+            continue;
+        }
+        match wb.sheets[sheet].value(a) {
+            CellValue::Num(n) => nums.push((n, k)),
+            _ => texts.push(k),
+        }
+    }
+    nums.sort_by(|a, b| a.0.total_cmp(&b.0));
+    texts.sort_by_key(|t| (t.is_empty(), t.to_lowercase()));
+    nums.into_iter().map(|(_, k)| k).chain(texts).collect()
+}
+
+/// Hides the data rows of the filter that fail any column's criteria and shows the rest.
+pub fn apply_filter(wb: &mut Workbook, sheet: usize) {
+    let Some(f) = wb.sheets[sheet].filter.clone() else { return };
+    for r in f.range.r1 + 1..=f.range.r2 {
+        let hide = f.hidden.iter().any(|(c, set)| !set.is_empty() && set.contains(&filter_key(wb, sheet, CellAddr::new(r, *c))));
+        if hide {
+            wb.sheets[sheet].hidden_rows.insert(r);
+        } else {
+            wb.sheets[sheet].hidden_rows.remove(&r);
+        }
+    }
+}
+
+/// Turns the AutoFilter on for `range` (header row first), or off when it is already on.
+pub fn toggle_filter(wb: &mut Workbook, sheet: usize, range: Range) {
+    if let Some(f) = wb.sheets[sheet].filter.take() {
+        for r in f.range.r1 + 1..=f.range.r2 {
+            wb.sheets[sheet].hidden_rows.remove(&r);
+        }
+    } else {
+        wb.sheets[sheet].filter = Some(crate::model::AutoFilter { range, hidden: BTreeMap::new() });
+    }
+}
+
+/// A table look: header fill, header text, band fill and the border colour.
+#[derive(Clone, Copy, Debug)]
+pub struct TableStyle {
+    pub name: &'static str,
+    pub header: affice_core::Color,
+    pub header_text: affice_core::Color,
+    pub band: affice_core::Color,
+    pub line: affice_core::Color,
+}
+
+pub const TABLE_STYLES: &[TableStyle] = {
+    use affice_core::Color as C;
+    &[
+        TableStyle {
+            name: "Blue",
+            header: C::rgb(0x44, 0x72, 0xc4),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xd9, 0xe1, 0xf2),
+            line: C::rgb(0x8e, 0xa9, 0xdb),
+        },
+        TableStyle {
+            name: "Orange",
+            header: C::rgb(0xed, 0x7d, 0x31),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xfc, 0xe4, 0xd6),
+            line: C::rgb(0xf4, 0xb0, 0x84),
+        },
+        TableStyle {
+            name: "Grey",
+            header: C::rgb(0x7f, 0x7f, 0x7f),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xed, 0xed, 0xed),
+            line: C::rgb(0xc9, 0xc9, 0xc9),
+        },
+        TableStyle {
+            name: "Gold",
+            header: C::rgb(0xbf, 0x90, 0x00),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xff, 0xf2, 0xcc),
+            line: C::rgb(0xff, 0xd9, 0x66),
+        },
+        TableStyle {
+            name: "Green",
+            header: C::rgb(0x70, 0xad, 0x47),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xe2, 0xef, 0xda),
+            line: C::rgb(0xa9, 0xd0, 0x8e),
+        },
+        TableStyle {
+            name: "Teal",
+            header: C::rgb(0x1f, 0x7a, 0x7a),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xd5, 0xec, 0xec),
+            line: C::rgb(0x8c, 0xc4, 0xc4),
+        },
+        TableStyle {
+            name: "Plain",
+            header: C::rgb(255, 255, 255),
+            header_text: C::rgb(0, 0, 0),
+            band: C::rgb(0xf2, 0xf2, 0xf2),
+            line: C::rgb(0x7f, 0x7f, 0x7f),
+        },
+        TableStyle {
+            name: "Dark",
+            header: C::rgb(0x26, 0x26, 0x26),
+            header_text: C::rgb(255, 255, 255),
+            band: C::rgb(0xd9, 0xd9, 0xd9),
+            line: C::rgb(0x59, 0x59, 0x59),
+        },
+    ]
+};
+
+/// Formats `range` as a banded table with a header row and turns its filter on.
+pub fn format_as_table(wb: &mut Workbook, sheet: usize, range: Range, ts: &TableStyle) {
+    use crate::model::{Border, BorderStyle};
+    let line = Border { style: BorderStyle::Thin, color: ts.line };
+    let header = Range::new(range.r1, range.c1, range.r1, range.c2);
+    apply_style(wb, sheet, header, |st| {
+        st.fill = Some(ts.header);
+        st.color = Some(ts.header_text);
+        st.bold = true;
+        st.borders[2] = Some(Border { style: BorderStyle::Medium, color: ts.line });
+    });
+    for r in range.r1 + 1..=range.r2 {
+        let band = (r - range.r1) % 2 == 1;
+        apply_style(wb, sheet, Range::new(r, range.c1, r, range.c2), |st| {
+            st.fill = if band { Some(ts.band) } else { None };
+            st.borders[0] = Some(line);
+            st.borders[2] = Some(line);
+        });
+    }
+    if wb.sheets[sheet].filter.as_ref().map(|f| f.range) != Some(range) {
+        if wb.sheets[sheet].filter.is_some() {
+            toggle_filter(wb, sheet, range);
+        }
+        toggle_filter(wb, sheet, range);
+    }
+}
+
+/// Splits the text in the first column of `range` into columns at any of the delimiters
+/// (or at runs of spaces when `merge` is set), writing to the right of each cell.
+/// Returns the number of cells written.
+pub fn text_to_columns(wb: &mut Workbook, sheet: usize, range: Range, delims: &[char], merge: bool) -> usize {
+    let mut n = 0;
+    for r in range.r1..=range.r2 {
+        let a = CellAddr::new(r, range.c1);
+        let text = match wb.sheets[sheet].value(a) {
+            CellValue::Text(t) => t.to_string(),
+            _ => continue,
+        };
+        let mut parts: Vec<&str> = text.split(|ch| delims.contains(&ch)).collect();
+        if merge {
+            parts.retain(|p| !p.is_empty());
+        }
+        if parts.len() < 2 {
+            continue;
+        }
+        for (i, p) in parts.iter().enumerate() {
+            wb.set_input(sheet, CellAddr::new(r, range.c1 + i as u32), p.trim());
+            n += 1;
+        }
+    }
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -602,5 +782,23 @@ mod tests {
         paste(&mut wb, 0, Range::cell(CellAddr::new(0, 3)), &clip, PasteMode::All);
         assert_eq!(wb.sheets[0].value(CellAddr::new(1, 3)), CellValue::Text("fig".into()));
         assert_eq!(to_tsv(&wb, 0, Range::new(0, 3, 1, 3)), "apple\nfig");
+    }
+
+    #[test]
+    fn filter_and_split() {
+        let mut wb = Workbook::new();
+        for (i, t) in ["Name,Team", "Ann,Red", "Bo,Blue", "Cy,Red"].iter().enumerate() {
+            wb.set_input(0, CellAddr::new(i as u32, 0), t);
+        }
+        let n = text_to_columns(&mut wb, 0, Range::new(0, 0, 3, 0), &[','], false);
+        assert_eq!(n, 8);
+        assert_eq!(wb.display(0, CellAddr::new(2, 1)).text, "Blue");
+        toggle_filter(&mut wb, 0, Range::new(0, 0, 3, 1));
+        assert_eq!(filter_values(&wb, 0, 1), vec!["Blue".to_string(), "Red".to_string()]);
+        wb.sheets[0].filter.as_mut().unwrap().hidden.insert(1, ["Red".to_string()].into());
+        apply_filter(&mut wb, 0);
+        assert_eq!(wb.sheets[0].hidden_rows.iter().copied().collect::<Vec<_>>(), vec![1, 3]);
+        toggle_filter(&mut wb, 0, Range::new(0, 0, 3, 1));
+        assert!(wb.sheets[0].hidden_rows.is_empty());
     }
 }

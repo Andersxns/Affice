@@ -213,6 +213,15 @@ pub struct DefinedName {
     pub formula: String,
 }
 
+/// An AutoFilter: `range` includes the header row; `hidden` holds, per absolute column,
+/// the displayed values the user unticked ("" stands for blanks).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoFilter {
+    pub range: Range,
+    pub hidden: BTreeMap<u32, BTreeSet<String>>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sheet {
@@ -230,6 +239,9 @@ pub struct Sheet {
     pub cond_formats: Vec<CondFormat>,
     pub tab_color: Option<Color>,
     pub hide_grid: bool,
+    /// AutoFilter on a header row and the rows beneath it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter: Option<AutoFilter>,
     /// Values spilled by dynamic-array formulas (recomputed, not saved).
     #[serde(skip)]
     pub spill: HashMap<CellAddr, CellValue>,

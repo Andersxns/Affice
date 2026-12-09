@@ -1,5 +1,6 @@
 //! The spreadsheet editor: selection, cell editing and workbook operations. Drawing lives in `view`.
 
+pub mod filter;
 mod ribbon;
 pub mod view;
 
@@ -49,6 +50,37 @@ pub enum Dialog {
     Functions(String),
     Note(String),
     GoTo(String),
+    TextToColumns(SplitOpts),
+}
+
+/// Text to Columns: which delimiters to split at.
+#[derive(Clone)]
+pub struct SplitOpts {
+    pub tab: bool,
+    pub comma: bool,
+    pub semicolon: bool,
+    pub space: bool,
+    pub other: String,
+    pub merge: bool,
+}
+
+impl Default for SplitOpts {
+    fn default() -> Self {
+        SplitOpts { tab: true, comma: true, semicolon: false, space: false, other: String::new(), merge: false }
+    }
+}
+
+impl SplitOpts {
+    pub fn delims(&self) -> Vec<char> {
+        let mut d = vec![];
+        for (on, c) in [(self.tab, '\t'), (self.comma, ','), (self.semicolon, ';'), (self.space, ' ')] {
+            if on {
+                d.push(c);
+            }
+        }
+        d.extend(self.other.chars().take(1));
+        d
+    }
 }
 
 /// Positions along one axis, given a default size, overrides and hidden indices (all at zoom 1).
@@ -112,6 +144,9 @@ pub struct SheetTab {
     pub selected_chart: Option<usize>,
     /// Format Painter: the styles picked up (row by row) and whether it stays on.
     pub brush: Option<(Vec<Vec<Style>>, bool)>,
+    /// Formulas tab > Show Formulas (Ctrl+`).
+    pub show_formulas: bool,
+    pub filter_menu: Option<filter::FilterMenu>,
     pub zoom: f32,
     pub focus_next: bool,
     pub scroll_to_cur: bool,
@@ -143,6 +178,8 @@ impl SheetTab {
             dialog: Dialog::None,
             selected_chart: None,
             brush: None,
+            show_formulas: false,
+            filter_menu: None,
             zoom: 1.0,
             focus_next: true,
             scroll_to_cur: false,

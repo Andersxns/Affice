@@ -582,6 +582,17 @@ impl SheetTab {
     pub fn dialogs(&mut self, ctx: &egui::Context) {
         let mut close = false;
         let mut run: Option<Box<dyn FnOnce(&mut SheetTab)>> = None;
+        let split_src = {
+            let s = self.s();
+            let r = self.sel();
+            let r = Range::new(r.r1, r.c1, r.r2.min(self.wb.sheets[s].used_bounds().map_or(0, |b| b.0)).max(r.r1), r.c1);
+            let sample: Vec<String> = if matches!(self.dialog, Dialog::TextToColumns(_)) {
+                (r.r1..=r.r2.min(r.r1 + 5)).map(|row| self.wb.display(s, CellAddr::new(row, r.c1)).text).collect()
+            } else {
+                vec![]
+            };
+            (r, sample)
+        };
         match &mut self.dialog {
             Dialog::None => {}
             Dialog::RenameSheet(i, name) => {
@@ -815,6 +826,58 @@ impl SheetTab {
                     close = true;
                 }
             }
+            Dialog::TextToColumns(o) => {
+                let (r, sample) = split_src.clone();
+                let ok = modal(ctx, "Convert Text to Columns", &mut close, |ui| {
+                    ui.label(format!("Split the text in {} at:", r.a1()));
+                    ui.add_space(4.0);
+                    egui::Grid::new("t2c").num_columns(2).spacing(vec2(18.0, 4.0)).show(ui, |ui| {
+                        ui.checkbox(&mut o.tab, "Tab");
+                        ui.checkbox(&mut o.semicolon, "Semicolon");
+                        ui.end_row();
+                        ui.checkbox(&mut o.comma, "Comma");
+                        ui.checkbox(&mut o.space, "Space");
+                        ui.end_row();
+                        ui.horizontal(|ui| {
+                            ui.label("Other:");
+                            ui.add(egui::TextEdit::singleline(&mut o.other).char_limit(1).desired_width(24.0));
+                        });
+                        ui.end_row();
+                    });
+                    ui.checkbox(&mut o.merge, "Treat consecutive delimiters as one");
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Preview").small().color(pal(ui.ctx()).muted));
+                    let d = o.delims();
+                    egui::Frame::new().stroke(egui::Stroke::new(1.0_f32, pal(ui.ctx()).hairline)).inner_margin(6.0).show(ui, |ui| {
+                        ui.set_min_width(320.0);
+                        egui::Grid::new("t2c-preview").striped(true).show(ui, |ui| {
+                            for line in &sample {
+                                let mut parts: Vec<&str> = line.split(|c| d.contains(&c)).collect();
+                                if o.merge {
+                                    parts.retain(|p| !p.is_empty());
+                                }
+                                for p in parts.iter().take(8) {
+                                    ui.monospace(p.trim());
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    dialog_buttons(ui, "Finish")
+                });
+                if ok {
+                    let d = o.delims();
+                    let merge = o.merge;
+                    run = Some(Box::new(move |tab| {
+                        tab.snapshot();
+                        let s = tab.s();
+                        let n = affice_sheets::ops::text_to_columns(&mut tab.wb, s, r, &d, merge);
+                        tab.changed();
+                        tab.message = if n == 0 { "Nothing to split".into() } else { format!("Split into {n} cells") };
+                    }));
+                    close = true;
+                }
+            }
         }
         if close {
             self.dialog = Dialog::None;
@@ -969,6 +1032,7 @@ impl SheetTab {
             }
             let mut row_list: Vec<u32> = (0..fr).collect();
             row_list.extend(first_r..=last_r);
+            let filtered = sh.filter.as_ref().filter(|f| !f.hidden.is_empty()).map(|f| f.range.r1 + 1..=f.range.r2);
             for r in row_list {
                 let y0 = g.y(&rows, r);
                 let h = rows.size(r) * z;
@@ -986,7 +1050,14 @@ impl SheetTab {
                     cp.rect_filled(rr, 0.0, p.header_active);
                 }
                 cp.hline(rr.x_range(), rr.bottom() - 0.5, stroke(1.0, p.hairline));
-                cp.text(rr.center(), Align2::CENTER_CENTER, format!("{}", r + 1), hfont.clone(), if active { p.text } else { p.muted });
+                let ink = if filtered.as_ref().is_some_and(|f| f.contains(&r)) {
+                    Color32::from_rgb(0x1f, 0x5f, 0xbf)
+                } else if active {
+                    p.text
+                } else {
+                    p.muted
+                };
+                cp.text(rr.center(), Align2::CENTER_CENTER, format!("{}", r + 1), hfont.clone(), ink);
             }
             painter.hline(screen.x_range(), screen.top() + hh - 0.5, stroke(1.0, p.strong_line));
             painter.vline(screen.left() + hw - 0.5, screen.y_range(), stroke(1.0, p.strong_line));
@@ -1026,6 +1097,7 @@ impl SheetTab {
                 }
             }
             self.cell_editor(ui, &g);
+            self.filter_menu_ui(&ctx);
             if resp.has_focus() {
                 ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
                 if self.edit.is_none() {
@@ -1152,12 +1224,14 @@ impl SheetTab {
                     continue;
                 }
                 let disp = self.wb.display(s, a);
+                let formula = if self.show_formulas { sh.get(a).and_then(|c| c.formula.as_ref()).map(|f| format!("={f}")) } else { None };
                 let (_, cf_color, cf_bold, _) = if sh.cond_formats.is_empty() { (None, None, false, None) } else { cond_apply(sh, cache, a) };
                 let size = st.font_size() * PT * z;
                 let (fam, synth) = family(st.font.as_deref().unwrap_or("Carlito"), st.bold || cf_bold, st.italic);
                 let color = cf_color.or(disp.color.map(c32)).or(st.color.map(c32)).unwrap_or(Color32::from_gray(20));
-                let is_num = matches!(v, CellValue::Num(_));
+                let is_num = formula.is_none() && matches!(v, CellValue::Num(_));
                 let align = match st.h_align {
+                    _ if formula.is_some() => HAlign::Left,
                     HAlign::General => {
                         if is_num {
                             HAlign::Right
@@ -1180,7 +1254,7 @@ impl SheetTab {
                     strikethrough: if st.strike { stroke(1.0, color) } else { egui::Stroke::NONE },
                     ..Default::default()
                 };
-                let mut text = disp.text.clone();
+                let mut text = formula.unwrap_or_else(|| disp.text.clone());
                 job.append(&text, 0.0, fmt.clone());
                 if st.wrap {
                     job.wrap.max_width = inner_w;
@@ -1243,6 +1317,17 @@ impl SheetTab {
                         Color32::from_rgb(0xc0, 0x63, 0x2b),
                         egui::Stroke::NONE,
                     ));
+                }
+            }
+        }
+        // filter buttons on the header row
+        if let Some((hr, fcols)) = self.filter_header() {
+            if rr.contains(&hr) {
+                for c in fcols.filter(|c| cc.contains(c)) {
+                    let rect = g.rect(cols, rows, Range::cell(CellAddr::new(hr, c)));
+                    if rect.width() > 4.0 {
+                        self.paint_filter_button(painter, rect, c, z);
+                    }
                 }
             }
         }
@@ -1339,10 +1424,31 @@ impl SheetTab {
         let shift = ctx.input(|i| i.modifiers.shift);
         // press and release can land in one frame, so test the press event rather than press_origin
         let pressed = ctx.input(|i| i.pointer.primary_pressed()) && (resp.hovered() || resp.is_pointer_button_down_on());
+        let filter_hit = self.filter_header().and_then(|(hr, fcols)| {
+            if in_ch || in_rh {
+                return None;
+            }
+            let cols = self.cols_axis();
+            let rows = self.rows_axis();
+            fcols.into_iter().find(|c| crate::sheet::filter::button_rect(g.rect(&cols, &rows, Range::cell(CellAddr::new(hr, *c))), z).contains(pos))
+        });
+        if filter_hit.is_some() {
+            ctx.set_cursor_icon(CursorIcon::Default);
+        }
         if pressed {
             resp.request_focus();
             let cell = CellAddr::new(rows_hit, cols_hit);
-            if in_corner {
+            if let Some(c) = filter_hit {
+                self.commit_edit();
+                if self.filter_menu.as_ref().is_some_and(|m| m.col == c) {
+                    self.filter_menu = None;
+                } else {
+                    let hr = self.filter_header().map(|h| h.0).unwrap_or(0);
+                    let cell_rect = g.rect(&self.cols_axis(), &self.rows_axis(), Range::cell(CellAddr::new(hr, c)));
+                    self.open_filter_menu(c, pos2(cell_rect.left(), cell_rect.bottom() + 1.0), ctx.cumulative_frame_nr());
+                }
+                self.drag = Drag::None;
+            } else if in_corner {
                 self.commit_edit();
                 self.anchor = CellAddr::new(0, 0);
                 self.cur = CellAddr::new(MAX_ROWS - 1, MAX_COLS - 1);
@@ -1803,6 +1909,8 @@ impl SheetTab {
                 self.clip = None;
             }
             Key::A if cmd => self.select_all(),
+            Key::Backtick if cmd => self.show_formulas = !self.show_formulas,
+            Key::L if cmd && shift => self.toggle_filter(),
             Key::Z if cmd && shift => self.redo(),
             Key::Z if cmd => self.undo(),
             Key::Y if cmd => self.redo(),

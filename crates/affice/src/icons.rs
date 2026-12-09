@@ -106,6 +106,7 @@ pub enum Icon {
     Toc,
     Spelling,
     FormatTable,
+    CellStyles,
     ShowFormulas,
     TextToColumns,
     SlideSorter,
@@ -743,6 +744,11 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, p: &Palette, enabled: bo
             pen.grid(1.5, 2.5, 13.0, 11.0, 3, 4);
             pen.fill(2.0, 3.0, 12.0, 2.25, ac);
             pen.fill(2.0, 8.5, 12.0, 2.25, ac.gamma_multiply(0.35));
+        }
+        Icon::CellStyles => {
+            pen.rect(1.5, 2.5, 13.0, 5.0, Some(ac.gamma_multiply(0.35)), Some(fg));
+            pen.rect(1.5, 8.5, 13.0, 5.0, Some(pen.bg), Some(fg));
+            pen.text(8.0, 11.0, "A", 6.0, ac, true);
         }
         Icon::ShowFormulas => {
             pen.rect(1.5, 2.5, 13.0, 11.0, Some(pen.bg), Some(fg));

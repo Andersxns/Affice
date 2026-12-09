@@ -3,13 +3,13 @@
 use super::view::{FORMATS, SIZES};
 use super::{Dialog, EditFrom, SheetTab};
 use crate::icons::Icon;
-use crate::ribbon::{self, big, big_menu, group, row, small, small_enabled, small_menu, stack, text_toggle, toggle};
+use crate::ribbon::{self, big, big_menu, big_toggle, group, row, small, small_enabled, small_menu, stack, text_toggle, toggle};
 use crate::theme::FONT_CHOICES;
 use crate::widgets;
 use affice_sheets::engine::refshift::Axis;
 use affice_sheets::model::{ChartKind, HAlign, Style, VAlign};
 use affice_sheets::ops::PasteMode;
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, vec2, RichText, Ui};
 
 fn chart_icon(k: ChartKind) -> Icon {
     match k {
@@ -234,23 +234,37 @@ impl SheetTab {
             });
         });
         group(ui, "Styles", |ui| {
-            big_menu(ui, Icon::CondFormat, "Conditional Formatting", "Highlight cells by rules, data bars and colour scales", |ui| {
-                if ui.button("New Rule…").clicked() {
-                    self.open_cond_dialog();
-                    ui.close();
-                }
-                if ui.button("Clear Rules from Selected Cells").clicked() {
-                    self.snapshot();
-                    let s = self.s();
-                    let r = self.sel();
-                    self.wb.sheets[s].cond_formats.retain(|c| !c.range.intersects(&r));
-                    self.dirty = true;
-                    ui.close();
-                }
+            stack(ui, |ui| {
+                small_menu(ui, Some(Icon::CondFormat), "Conditional Formatting", "Highlight cells by rules, data bars and colour scales", |ui| {
+                    if ui.button("New Rule…").clicked() {
+                        self.open_cond_dialog();
+                        ui.close();
+                    }
+                    if ui.button("Clear Rules from Selected Cells").clicked() {
+                        self.snapshot();
+                        let s = self.s();
+                        let r = self.sel();
+                        self.wb.sheets[s].cond_formats.retain(|c| !c.range.intersects(&r));
+                        self.dirty = true;
+                        ui.close();
+                    }
+                });
+                small_menu(ui, Some(Icon::FormatTable), "Format as Table", "Give the range a header row, banded rows and filter buttons", |ui| {
+                    ui.label(RichText::new("Table styles").strong());
+                    egui::Grid::new("table-styles").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+                        for (i, ts) in affice_sheets::ops::TABLE_STYLES.iter().enumerate() {
+                            if super::filter::table_swatch(ui, ts).clicked() {
+                                self.format_as_table(ts);
+                                ui.close();
+                            }
+                            if i % 4 == 3 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+                });
+                small_menu(ui, Some(Icon::CellStyles), "Cell Styles", "Apply a named set of formats", |ui| self.cell_styles_menu(ui));
             });
-            if big(ui, Icon::Clear, "Clear Formats", "Remove all formatting from the selection").clicked() {
-                self.style_sel(|s| *s = Style::default());
-            }
         });
         group(ui, "Cells", |ui| {
             big_menu(ui, Icon::InsertCells, "Insert", "Insert rows, columns or a sheet", |ui| {
@@ -430,6 +444,38 @@ impl SheetTab {
         self.dialog = Dialog::Note(note);
     }
 
+    fn cell_styles_menu(&mut self, ui: &mut Ui) {
+        for (title, list) in CELL_STYLES {
+            ui.label(RichText::new(*title).strong().small());
+            ui.horizontal_wrapped(|ui| {
+                ui.set_max_width(420.0);
+                for cs in *list {
+                    let st = (cs.make)(Style::default());
+                    let fill = st.fill.map(crate::theme::c32).unwrap_or(egui::Color32::WHITE);
+                    let mut text = RichText::new(cs.name).color(st.color.map(crate::theme::c32).unwrap_or(egui::Color32::from_gray(30)));
+                    if st.bold {
+                        text = text.strong();
+                    }
+                    if st.italic {
+                        text = text.italics();
+                    }
+                    let b = egui::Button::new(text).fill(fill).min_size(vec2(96.0, 26.0)).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_gray(0xc8)));
+                    if ui.add(b).clicked() {
+                        let f = cs.make;
+                        self.style_sel(move |s| *s = f(std::mem::take(s)));
+                        ui.close();
+                    }
+                }
+            });
+            ui.add_space(4.0);
+        }
+        ui.separator();
+        if ui.button("Normal").clicked() {
+            self.style_sel(|s| *s = Style { num_fmt: s.num_fmt.take(), ..Style::default() });
+            ui.close();
+        }
+    }
+
     fn rb_formulas(&mut self, ui: &mut Ui) {
         group(ui, "Function Library", |ui| {
             if big(ui, Icon::Glyph("fx"), "Insert Function", "Browse all functions (Shift+F3)").clicked() {
@@ -455,6 +501,11 @@ impl SheetTab {
                     }
                 });
             });
+        });
+        group(ui, "Formula Auditing", |ui| {
+            if big_toggle(ui, self.show_formulas, Icon::ShowFormulas, "Show Formulas", "Show formulas instead of results (Ctrl+`)").clicked() {
+                self.show_formulas = !self.show_formulas;
+            }
         });
         group(ui, "Calculation", |ui| {
             if big(ui, Icon::Recalc, "Calculate Now", "Recalculate every formula (F9)").clicked() {
@@ -484,11 +535,28 @@ impl SheetTab {
                     self.sort_sel(true);
                 }
             });
-            if big(ui, Icon::Filter, "Sort", "Sort by a column, with or without a header row").clicked() {
+            if big(ui, Icon::Sort, "Sort", "Sort by a column, with or without a header row").clicked() {
                 self.open_sort_dialog();
             }
+            let on = self.wb.sheets[self.s()].filter.is_some();
+            if big_toggle(ui, on, Icon::Filter, "Filter", "Add filter buttons to the header row (Ctrl+Shift+L)").clicked() {
+                self.toggle_filter();
+            }
+            stack(ui, |ui| {
+                let active = self.wb.sheets[self.s()].filter.as_ref().is_some_and(|f| !f.hidden.is_empty());
+                if small_enabled(ui, active, Icon::Clear, "Clear", "Show every row again").clicked() {
+                    self.clear_filters();
+                }
+                if small_enabled(ui, on, Icon::Recalc, "Reapply", "Filter again after the data changed").clicked() {
+                    let s = self.s();
+                    affice_sheets::ops::apply_filter(&mut self.wb, s);
+                }
+            });
         });
         group(ui, "Data Tools", |ui| {
+            if big(ui, Icon::TextToColumns, "Text to Columns", "Split text in one column into several").clicked() {
+                self.dialog = Dialog::TextToColumns(Default::default());
+            }
             if big(ui, Icon::Dedupe, "Remove Duplicates", "Delete rows that repeat earlier rows").clicked() {
                 let s = self.s();
                 let mut r = self.sel_used();
@@ -569,3 +637,80 @@ impl SheetTab {
         });
     }
 }
+
+pub struct CellStyle {
+    pub name: &'static str,
+    pub make: fn(Style) -> Style,
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Option<affice_core::Color> {
+    Some(affice_core::Color::rgb(r, g, b))
+}
+
+fn bottom(mut s: Style, w: affice_sheets::model::BorderStyle, c: affice_core::Color) -> Style {
+    s.borders[2] = Some(affice_sheets::model::Border { style: w, color: c });
+    s
+}
+
+const CELL_STYLES: &[(&str, &[CellStyle])] = {
+    use affice_core::Color as C;
+    use affice_sheets::model::BorderStyle as B;
+    &[
+        (
+            "Good, Bad and Neutral",
+            &[
+                CellStyle { name: "Bad", make: |s| Style { fill: rgb(0xff, 0xc7, 0xce), color: rgb(0x9c, 0x00, 0x06), ..s } },
+                CellStyle { name: "Good", make: |s| Style { fill: rgb(0xc6, 0xef, 0xce), color: rgb(0x00, 0x61, 0x00), ..s } },
+                CellStyle { name: "Neutral", make: |s| Style { fill: rgb(0xff, 0xeb, 0x9c), color: rgb(0x9c, 0x57, 0x00), ..s } },
+            ],
+        ),
+        (
+            "Data and Model",
+            &[
+                CellStyle { name: "Calculation", make: |s| Style { fill: rgb(0xf2, 0xf2, 0xf2), color: rgb(0xfa, 0x7d, 0x00), bold: true, ..s } },
+                CellStyle { name: "Input", make: |s| Style { fill: rgb(0xff, 0xcc, 0x99), color: rgb(0x3f, 0x3f, 0x76), ..s } },
+                CellStyle { name: "Output", make: |s| Style { fill: rgb(0xf2, 0xf2, 0xf2), color: rgb(0x3f, 0x3f, 0x3f), bold: true, ..s } },
+                CellStyle { name: "Note", make: |s| Style { fill: rgb(0xff, 0xff, 0xcc), ..s } },
+                CellStyle { name: "Warning Text", make: |s| Style { color: rgb(0xff, 0x00, 0x00), ..s } },
+                CellStyle { name: "Explanatory", make: |s| Style { color: rgb(0x7f, 0x7f, 0x7f), italic: true, ..s } },
+            ],
+        ),
+        (
+            "Titles and Headings",
+            &[
+                CellStyle { name: "Title", make: |s| Style { size: Some(18.0), color: rgb(0x44, 0x54, 0x6a), ..s } },
+                CellStyle {
+                    name: "Heading 1",
+                    make: |s| bottom(Style { size: Some(15.0), bold: true, color: rgb(0x44, 0x54, 0x6a), ..s }, B::Thick, C::rgb(0x44, 0x72, 0xc4)),
+                },
+                CellStyle {
+                    name: "Heading 2",
+                    make: |s| bottom(Style { size: Some(13.0), bold: true, color: rgb(0x44, 0x54, 0x6a), ..s }, B::Thick, C::rgb(0xa2, 0xb8, 0xe1)),
+                },
+                CellStyle { name: "Heading 3", make: |s| bottom(Style { bold: true, color: rgb(0x44, 0x54, 0x6a), ..s }, B::Medium, C::rgb(0x8e, 0xa9, 0xdb)) },
+                CellStyle { name: "Heading 4", make: |s| Style { bold: true, color: rgb(0x44, 0x54, 0x6a), ..s } },
+                CellStyle {
+                    name: "Total",
+                    make: |mut s| {
+                        s.bold = true;
+                        s.borders[0] = Some(affice_sheets::model::Border { style: B::Thin, color: C::rgb(0x44, 0x72, 0xc4) });
+                        bottom(s, B::Double, C::rgb(0x44, 0x72, 0xc4))
+                    },
+                },
+            ],
+        ),
+        (
+            "Themed Cell Styles",
+            &[
+                CellStyle { name: "Accent 1", make: |s| Style { fill: rgb(0x44, 0x72, 0xc4), color: rgb(255, 255, 255), ..s } },
+                CellStyle { name: "Accent 2", make: |s| Style { fill: rgb(0xed, 0x7d, 0x31), color: rgb(255, 255, 255), ..s } },
+                CellStyle { name: "Accent 3", make: |s| Style { fill: rgb(0xa5, 0xa5, 0xa5), color: rgb(255, 255, 255), ..s } },
+                CellStyle { name: "Accent 4", make: |s| Style { fill: rgb(0xff, 0xc0, 0x00), color: rgb(255, 255, 255), ..s } },
+                CellStyle { name: "20% Accent 1", make: |s| Style { fill: rgb(0xd9, 0xe1, 0xf2), ..s } },
+                CellStyle { name: "20% Accent 2", make: |s| Style { fill: rgb(0xfc, 0xe4, 0xd6), ..s } },
+                CellStyle { name: "20% Accent 3", make: |s| Style { fill: rgb(0xed, 0xed, 0xed), ..s } },
+                CellStyle { name: "20% Accent 4", make: |s| Style { fill: rgb(0xff, 0xf2, 0xcc), ..s } },
+            ],
+        ),
+    ]
+};
