@@ -8,7 +8,8 @@ Version 2 is a rewrite in Rust. It is a single native program of about 25 MB and
 
 - [Download](#download)
 - [Documents](#documents) · [Sheets](#sheets) · [Slides](#slides)
-- [File formats](#file-formats)
+- [Built in Rust](#built-in-rust)
+- [File formats](#file-formats) · [Compatibility](#compatibility)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Build from source](#build-from-source)
 - [Code signing policy](#code-signing-policy)
@@ -79,6 +80,17 @@ Affice opens on a Home screen: new blank files, templates (a letter, report, mee
 - Format Painter in all three apps (click to copy formatting once, double-click to keep it on)
 - Built-in fonts with the same metrics as Office's: Carlito for Calibri and Caladea for Cambria, so documents keep their line and page breaks
 
+## Built in Rust
+
+Affice 2 replaces the Electron app of Affice 1 with native Rust code from top to bottom:
+
+- **One small program.** No bundled web browser: the whole suite is a single executable of about 25 MB that starts in a moment and uses a fraction of the memory.
+- **Drawn with the GPU.** The interface uses [egui](https://github.com/emilk/egui) with OpenGL, so scrolling a large sheet or zooming a slide stays smooth.
+- **Its own engines.** The formula engine, number formats, page layout, PDF writer and every file format reader and writer are written in Rust in this repository, with no LibreOffice or other office suite needed.
+- **Memory safe.** Rust rules out whole classes of bugs, such as buffer overflows, when reading damaged or hostile files, and there is no macro engine to exploit.
+- **Offline by design.** Spell checking uses a bundled dictionary ([spellbook](https://github.com/helix-editor/spellbook), Hunspell-compatible) and fonts are built in, so nothing is downloaded while you work.
+- **Tested.** `cargo test --workspace` checks the formula engine, the file formats (by saving and reopening), filters, spelling and more.
+
 ## File formats
 
 | | Opens | Saves and exports |
@@ -88,6 +100,23 @@ Affice opens on a Home screen: new blank files, templates (a letter, report, mee
 | **Slides** | `.pptx` `.pptm` `.potx` `.ppsx` `.odp` `.otp` `.fodp` `.afslides` | `.pptx` `.odp` `.pdf` `.afslides`, and an outline as `.txt` |
 
 The `.afdoc`, `.afsheet` and `.afslides` formats are Affice's own files: compressed JSON that keeps every Affice feature exactly. Their layout is the Rust model types in `crates/affice-*/src/model.rs`. Files saved by Affice 1 in these formats don't open in Affice 2; save them as `.docx`, `.xlsx` or `.pptx` in Affice 1 first.
+
+## Compatibility
+
+**Systems.** Windows 10 and 11 (x64) and Linux (x86-64, X11 or Wayland). Printing uses the system's printers (CUPS on Linux); without one, **File → Print** saves or opens a PDF instead.
+
+**Microsoft Office.** Word, Excel and PowerPoint files open and save directly, and keep their text, formatting, tables, pictures, formulas, charts and slide layouts when saved again. The built-in fonts Carlito and Caladea have the same metrics as Calibri and Cambria, so line and page breaks stay where Office put them. Sheets understands 384 Excel functions, including dynamic arrays, `XLOOKUP`, `LET` and `LAMBDA`.
+
+**LibreOffice and OpenDocument.** `.odt`, `.ods` and `.odp` open and save natively, including the flat XML (`.fodt`, `.fods`, `.fodp`) and template variants.
+
+**What doesn't carry over yet:**
+
+- Macros (`.docm`, `.xlsm` and `.pptm` files open, but their macros don't run and aren't kept)
+- Track changes, comments and footnotes in documents; pivot tables and data validation in spreadsheets; SmartArt, video and audio in presentations
+- Animations in `.pptx` files aren't kept when saving; charts in `.odp` files are saved as text
+- Filters and tables of contents are saved as their formatting, not as live Excel filters or Word fields
+- `.xls` and `.xlsb` open with their values only
+- Files saved by Affice 1 (`.afdoc`, `.afsheet`, `.afslides`); save them as `.docx`, `.xlsx` or `.pptx` in Affice 1 first
 
 ## Keyboard shortcuts
 
